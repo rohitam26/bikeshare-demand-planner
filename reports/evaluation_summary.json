@@ -1,0 +1,730 @@
+{
+  "test_date_range": "2012-12-04 to 2012-12-31",
+  "test_days": 28,
+  "total_pipeline_wall_runtime_sec": 318.73,
+  "under_10_min_cpu_budget": true,
+  "pretest_calibration": {
+    "validation_range": "2012-11-06 to 2012-12-03",
+    "calibration_rows": 670,
+    "empirical_coverage_80": 0.7851,
+    "global_mae": 56.1364
+  },
+  "model_comparison": [
+    {
+      "model_name": "seasonal_naive_weekly",
+      "model_type": "Baseline",
+      "mae": 62.8776,
+      "rmse": 110.1835,
+      "bias": 35.4567,
+      "n_observed": 670,
+      "n_predicted": 672,
+      "training_runtime_sec": 0.0353,
+      "inference_runtime_sec": 2.9328,
+      "total_evaluation_runtime_sec": 3.6441,
+      "refit_every_n_days": 1,
+      "configuration": "{\"model_name\": \"seasonal_naive_weekly\", \"model_type\": \"Baseline\", \"seasonal_lag_hours\": 168}",
+      "trade_offs": "Copies exact demand from t-168h; zero training, fails on holidays/shifts.",
+      "selected_for_app": false
+    },
+    {
+      "model_name": "hist_gradient_boosting",
+      "model_type": "Feature-Based ML",
+      "mae": 41.1099,
+      "rmse": 68.284,
+      "bias": 10.7883,
+      "n_observed": 670,
+      "n_predicted": 672,
+      "training_runtime_sec": 157.2339,
+      "inference_runtime_sec": 3.6517,
+      "total_evaluation_runtime_sec": 161.4493,
+      "refit_every_n_days": 1,
+      "configuration": "{\"history_days\": 365, \"include_cyclic_calendar\": true, \"include_rolling_stats\": true, \"l2_regularization\": 0.5, \"lags\": [24, 168, 336], \"learning_rate\": 0.1, \"max_depth\": null, \"max_iter\": 150, \"max_leaf_nodes\": 31, \"min_samples_leaf\": 20, \"model_name\": \"hist_gradient_boosting\", \"model_type\": \"Feature-Based ML\", \"random_seed\": 42}",
+      "trade_offs": "Tuned calendar + lag + rolling ML model; captures holiday/trend effects + TreeSHAP.",
+      "selected_for_app": true
+    },
+    {
+      "model_name": "classical_mstl_arima",
+      "model_type": "Classical Time-Series",
+      "mae": 67.3867,
+      "rmse": 101.357,
+      "bias": 40.0174,
+      "n_observed": 670,
+      "n_predicted": 672,
+      "training_runtime_sec": 97.5838,
+      "inference_runtime_sec": 0.2958,
+      "total_evaluation_runtime_sec": 98.2852,
+      "refit_every_n_days": 1,
+      "configuration": "{\"arima_order\": [2, 0, 1], \"history_days\": 56, \"model_name\": \"classical_mstl_arima\", \"model_type\": \"Classical Time-Series\", \"seasonal_periods\": [24, 168]}",
+      "trade_offs": "MSTL(24,168) + ARIMA(2,0,1); captures dual seasonality without explicit holidays.",
+      "selected_for_app": false
+    }
+  ],
+  "segmented_evaluation": {
+    "seasonal_naive_weekly": {
+      "overall": {
+        "mae": 62.8776,
+        "rmse": 110.1835,
+        "bias": 35.4567,
+        "n_observations": 670
+      },
+      "daily_total": {
+        "mae": 1329.8571,
+        "rmse": 1885.3954,
+        "bias": 848.4286,
+        "n_observations": 28
+      },
+      "peak_hours_08_17_18": {
+        "mae": 134.5833,
+        "rmse": 209.9254,
+        "bias": 92.1786,
+        "n_observations": 84
+      },
+      "by_hour": {
+        "0": {
+          "mae": 17.1786,
+          "rmse": 25.2947,
+          "bias": 8.0357,
+          "n_observations": 28
+        },
+        "1": {
+          "mae": 12.5357,
+          "rmse": 21.0212,
+          "bias": 3.9643,
+          "n_observations": 28
+        },
+        "2": {
+          "mae": 7.75,
+          "rmse": 16.6229,
+          "bias": 3.3929,
+          "n_observations": 28
+        },
+        "3": {
+          "mae": 5.8148,
+          "rmse": 9.1104,
+          "bias": 1.2222,
+          "n_observations": 27
+        },
+        "4": {
+          "mae": 3.6667,
+          "rmse": 4.4012,
+          "bias": 0.4815,
+          "n_observations": 27
+        },
+        "5": {
+          "mae": 8.5357,
+          "rmse": 11.7671,
+          "bias": 5.6071,
+          "n_observations": 28
+        },
+        "6": {
+          "mae": 24.7143,
+          "rmse": 38.1707,
+          "bias": 16.0714,
+          "n_observations": 28
+        },
+        "7": {
+          "mae": 85.7143,
+          "rmse": 135.0875,
+          "bias": 55.5714,
+          "n_observations": 28
+        },
+        "8": {
+          "mae": 149.2143,
+          "rmse": 238.6314,
+          "bias": 100.2143,
+          "n_observations": 28
+        },
+        "9": {
+          "mae": 74.6071,
+          "rmse": 107.7055,
+          "bias": 44.1786,
+          "n_observations": 28
+        },
+        "10": {
+          "mae": 48.0714,
+          "rmse": 70.0505,
+          "bias": 24.6429,
+          "n_observations": 28
+        },
+        "11": {
+          "mae": 63.6429,
+          "rmse": 90.2971,
+          "bias": 30.0,
+          "n_observations": 28
+        },
+        "12": {
+          "mae": 92.6071,
+          "rmse": 123.0968,
+          "bias": 41.1071,
+          "n_observations": 28
+        },
+        "13": {
+          "mae": 84.7143,
+          "rmse": 110.848,
+          "bias": 39.5,
+          "n_observations": 28
+        },
+        "14": {
+          "mae": 88.25,
+          "rmse": 112.9063,
+          "bias": 31.75,
+          "n_observations": 28
+        },
+        "15": {
+          "mae": 90.8571,
+          "rmse": 124.2693,
+          "bias": 34.7143,
+          "n_observations": 28
+        },
+        "16": {
+          "mae": 113.0714,
+          "rmse": 144.4242,
+          "bias": 59.5714,
+          "n_observations": 28
+        },
+        "17": {
+          "mae": 130.2143,
+          "rmse": 196.7939,
+          "bias": 90.2857,
+          "n_observations": 28
+        },
+        "18": {
+          "mae": 124.3214,
+          "rmse": 191.1367,
+          "bias": 86.0357,
+          "n_observations": 28
+        },
+        "19": {
+          "mae": 87.0,
+          "rmse": 129.6862,
+          "bias": 61.3571,
+          "n_observations": 28
+        },
+        "20": {
+          "mae": 62.3214,
+          "rmse": 90.8218,
+          "bias": 41.3214,
+          "n_observations": 28
+        },
+        "21": {
+          "mae": 55.8214,
+          "rmse": 75.7748,
+          "bias": 31.1071,
+          "n_observations": 28
+        },
+        "22": {
+          "mae": 42.4643,
+          "rmse": 57.3264,
+          "bias": 23.75,
+          "n_observations": 28
+        },
+        "23": {
+          "mae": 31.8214,
+          "rmse": 41.8368,
+          "bias": 14.6071,
+          "n_observations": 28
+        }
+      },
+      "worst_days": [
+        {
+          "forecast_date": "2012-12-26",
+          "actual_demand": 441.0,
+          "predicted_demand": 5267.0,
+          "abs_error": 4826.0
+        },
+        {
+          "forecast_date": "2012-12-25",
+          "actual_demand": 1013.0,
+          "predicted_demand": 5552.0,
+          "abs_error": 4539.0
+        },
+        {
+          "forecast_date": "2012-12-24",
+          "actual_demand": 920.0,
+          "predicted_demand": 4580.0,
+          "abs_error": 3660.0
+        },
+        {
+          "forecast_date": "2012-12-22",
+          "actual_demand": 1749.0,
+          "predicted_demand": 5047.0,
+          "abs_error": 3298.0
+        },
+        {
+          "forecast_date": "2012-12-04",
+          "actual_demand": 6606.0,
+          "predicted_demand": 3959.0,
+          "abs_error": 2647.0
+        }
+      ],
+      "workingday": {
+        "mae": 60.4703,
+        "rmse": 106.4551,
+        "bias": 27.5033,
+        "n_observations": 455
+      },
+      "non_workingday": {
+        "mae": 67.9721,
+        "rmse": 117.685,
+        "bias": 52.2884,
+        "n_observations": 215
+      },
+      "holiday": {
+        "mae": 197.3478,
+        "rmse": 261.485,
+        "bias": 197.3478,
+        "n_observations": 23
+      },
+      "non_holiday": {
+        "mae": 58.0974,
+        "rmse": 100.7044,
+        "bias": 29.7017,
+        "n_observations": 647
+      }
+    },
+    "hist_gradient_boosting": {
+      "overall": {
+        "mae": 41.1099,
+        "rmse": 68.284,
+        "bias": 10.7883,
+        "n_observations": 670
+      },
+      "daily_total": {
+        "mae": 733.9474,
+        "rmse": 985.6551,
+        "bias": 258.1488,
+        "n_observations": 28
+      },
+      "peak_hours_08_17_18": {
+        "mae": 84.1745,
+        "rmse": 120.571,
+        "bias": 36.7426,
+        "n_observations": 84
+      },
+      "by_hour": {
+        "0": {
+          "mae": 13.8595,
+          "rmse": 23.356,
+          "bias": 3.3543,
+          "n_observations": 28
+        },
+        "1": {
+          "mae": 9.4601,
+          "rmse": 11.9995,
+          "bias": -1.508,
+          "n_observations": 28
+        },
+        "2": {
+          "mae": 8.0148,
+          "rmse": 11.4046,
+          "bias": 0.4556,
+          "n_observations": 28
+        },
+        "3": {
+          "mae": 4.0092,
+          "rmse": 5.22,
+          "bias": -0.5843,
+          "n_observations": 27
+        },
+        "4": {
+          "mae": 3.3459,
+          "rmse": 4.0531,
+          "bias": -1.086,
+          "n_observations": 27
+        },
+        "5": {
+          "mae": 6.5376,
+          "rmse": 8.0422,
+          "bias": 0.253,
+          "n_observations": 28
+        },
+        "6": {
+          "mae": 13.8877,
+          "rmse": 20.5811,
+          "bias": 7.3932,
+          "n_observations": 28
+        },
+        "7": {
+          "mae": 42.8525,
+          "rmse": 61.3416,
+          "bias": 15.0534,
+          "n_observations": 28
+        },
+        "8": {
+          "mae": 77.9859,
+          "rmse": 121.0654,
+          "bias": 38.1864,
+          "n_observations": 28
+        },
+        "9": {
+          "mae": 40.9761,
+          "rmse": 52.9647,
+          "bias": 7.3304,
+          "n_observations": 28
+        },
+        "10": {
+          "mae": 34.7356,
+          "rmse": 51.5405,
+          "bias": 8.6634,
+          "n_observations": 28
+        },
+        "11": {
+          "mae": 48.1222,
+          "rmse": 67.2516,
+          "bias": 4.3634,
+          "n_observations": 28
+        },
+        "12": {
+          "mae": 62.0957,
+          "rmse": 85.8623,
+          "bias": 7.9003,
+          "n_observations": 28
+        },
+        "13": {
+          "mae": 65.3898,
+          "rmse": 87.1741,
+          "bias": 20.059,
+          "n_observations": 28
+        },
+        "14": {
+          "mae": 71.3509,
+          "rmse": 93.5992,
+          "bias": 17.7604,
+          "n_observations": 28
+        },
+        "15": {
+          "mae": 70.5019,
+          "rmse": 98.2526,
+          "bias": 9.4941,
+          "n_observations": 28
+        },
+        "16": {
+          "mae": 70.758,
+          "rmse": 90.1432,
+          "bias": 4.3675,
+          "n_observations": 28
+        },
+        "17": {
+          "mae": 85.5426,
+          "rmse": 121.8601,
+          "bias": 35.1254,
+          "n_observations": 28
+        },
+        "18": {
+          "mae": 88.9948,
+          "rmse": 118.7662,
+          "bias": 36.9159,
+          "n_observations": 28
+        },
+        "19": {
+          "mae": 53.6745,
+          "rmse": 68.561,
+          "bias": 8.8578,
+          "n_observations": 28
+        },
+        "20": {
+          "mae": 33.5735,
+          "rmse": 48.2608,
+          "bias": 10.5547,
+          "n_observations": 28
+        },
+        "21": {
+          "mae": 33.203,
+          "rmse": 49.8013,
+          "bias": 7.7847,
+          "n_observations": 28
+        },
+        "22": {
+          "mae": 24.8977,
+          "rmse": 33.5889,
+          "bias": 10.5025,
+          "n_observations": 28
+        },
+        "23": {
+          "mae": 20.1944,
+          "rmse": 26.6962,
+          "bias": 6.892,
+          "n_observations": 28
+        }
+      },
+      "worst_days": [
+        {
+          "forecast_date": "2012-12-24",
+          "actual_demand": 920.0,
+          "predicted_demand": 3133.6,
+          "abs_error": 2213.6
+        },
+        {
+          "forecast_date": "2012-12-26",
+          "actual_demand": 441.0,
+          "predicted_demand": 2605.8,
+          "abs_error": 2164.8
+        },
+        {
+          "forecast_date": "2012-12-29",
+          "actual_demand": 1341.0,
+          "predicted_demand": 3446.6,
+          "abs_error": 2105.6
+        },
+        {
+          "forecast_date": "2012-12-09",
+          "actual_demand": 3228.0,
+          "predicted_demand": 5222.2,
+          "abs_error": 1994.2
+        },
+        {
+          "forecast_date": "2012-12-04",
+          "actual_demand": 6606.0,
+          "predicted_demand": 5210.0,
+          "abs_error": 1396.0
+        }
+      ],
+      "workingday": {
+        "mae": 40.1962,
+        "rmse": 67.2025,
+        "bias": 6.1275,
+        "n_observations": 455
+      },
+      "non_workingday": {
+        "mae": 43.0435,
+        "rmse": 70.5181,
+        "bias": 20.6518,
+        "n_observations": 215
+      },
+      "holiday": {
+        "mae": 35.3397,
+        "rmse": 52.7774,
+        "bias": 12.5559,
+        "n_observations": 23
+      },
+      "non_holiday": {
+        "mae": 41.315,
+        "rmse": 68.7709,
+        "bias": 10.7255,
+        "n_observations": 647
+      }
+    },
+    "classical_mstl_arima": {
+      "overall": {
+        "mae": 67.3867,
+        "rmse": 101.357,
+        "bias": 40.0174,
+        "n_observations": 670
+      },
+      "daily_total": {
+        "mae": 1195.4833,
+        "rmse": 1694.8004,
+        "bias": 957.5603,
+        "n_observations": 28
+      },
+      "peak_hours_08_17_18": {
+        "mae": 129.2405,
+        "rmse": 174.1437,
+        "bias": 52.1855,
+        "n_observations": 84
+      },
+      "by_hour": {
+        "0": {
+          "mae": 14.5046,
+          "rmse": 20.4471,
+          "bias": 5.1229,
+          "n_observations": 28
+        },
+        "1": {
+          "mae": 21.8825,
+          "rmse": 27.5386,
+          "bias": 10.7334,
+          "n_observations": 28
+        },
+        "2": {
+          "mae": 24.8486,
+          "rmse": 31.654,
+          "bias": 16.9235,
+          "n_observations": 28
+        },
+        "3": {
+          "mae": 24.4111,
+          "rmse": 34.4712,
+          "bias": 20.7678,
+          "n_observations": 27
+        },
+        "4": {
+          "mae": 27.2151,
+          "rmse": 38.2386,
+          "bias": 22.4046,
+          "n_observations": 27
+        },
+        "5": {
+          "mae": 30.8521,
+          "rmse": 45.0099,
+          "bias": 27.6498,
+          "n_observations": 28
+        },
+        "6": {
+          "mae": 39.4221,
+          "rmse": 58.2157,
+          "bias": 31.4092,
+          "n_observations": 28
+        },
+        "7": {
+          "mae": 88.3278,
+          "rmse": 125.4065,
+          "bias": 38.9847,
+          "n_observations": 28
+        },
+        "8": {
+          "mae": 135.8912,
+          "rmse": 192.6095,
+          "bias": 49.3355,
+          "n_observations": 28
+        },
+        "9": {
+          "mae": 66.7681,
+          "rmse": 93.9817,
+          "bias": 37.1341,
+          "n_observations": 28
+        },
+        "10": {
+          "mae": 59.3609,
+          "rmse": 78.3509,
+          "bias": 41.6093,
+          "n_observations": 28
+        },
+        "11": {
+          "mae": 69.7576,
+          "rmse": 97.3302,
+          "bias": 46.9153,
+          "n_observations": 28
+        },
+        "12": {
+          "mae": 86.8022,
+          "rmse": 111.8972,
+          "bias": 49.9589,
+          "n_observations": 28
+        },
+        "13": {
+          "mae": 80.8109,
+          "rmse": 109.1303,
+          "bias": 50.1278,
+          "n_observations": 28
+        },
+        "14": {
+          "mae": 82.0007,
+          "rmse": 111.7604,
+          "bias": 47.1213,
+          "n_observations": 28
+        },
+        "15": {
+          "mae": 86.0052,
+          "rmse": 111.7349,
+          "bias": 44.7399,
+          "n_observations": 28
+        },
+        "16": {
+          "mae": 84.311,
+          "rmse": 111.5258,
+          "bias": 53.0921,
+          "n_observations": 28
+        },
+        "17": {
+          "mae": 124.9769,
+          "rmse": 162.0073,
+          "bias": 53.5697,
+          "n_observations": 28
+        },
+        "18": {
+          "mae": 126.8536,
+          "rmse": 166.2325,
+          "bias": 53.6514,
+          "n_observations": 28
+        },
+        "19": {
+          "mae": 81.8132,
+          "rmse": 114.3626,
+          "bias": 51.9168,
+          "n_observations": 28
+        },
+        "20": {
+          "mae": 68.0258,
+          "rmse": 91.7394,
+          "bias": 51.0344,
+          "n_observations": 28
+        },
+        "21": {
+          "mae": 65.0207,
+          "rmse": 86.9282,
+          "bias": 50.7764,
+          "n_observations": 28
+        },
+        "22": {
+          "mae": 62.6441,
+          "rmse": 83.4382,
+          "bias": 52.146,
+          "n_observations": 28
+        },
+        "23": {
+          "mae": 61.8051,
+          "rmse": 81.6605,
+          "bias": 51.9774,
+          "n_observations": 28
+        }
+      },
+      "worst_days": [
+        {
+          "forecast_date": "2012-12-25",
+          "actual_demand": 1013.0,
+          "predicted_demand": 5293.5,
+          "abs_error": 4280.5
+        },
+        {
+          "forecast_date": "2012-12-26",
+          "actual_demand": 441.0,
+          "predicted_demand": 4581.9,
+          "abs_error": 4140.9
+        },
+        {
+          "forecast_date": "2012-12-24",
+          "actual_demand": 920.0,
+          "predicted_demand": 4915.4,
+          "abs_error": 3995.4
+        },
+        {
+          "forecast_date": "2012-12-22",
+          "actual_demand": 1749.0,
+          "predicted_demand": 4233.5,
+          "abs_error": 2484.5
+        },
+        {
+          "forecast_date": "2012-12-29",
+          "actual_demand": 1341.0,
+          "predicted_demand": 3429.9,
+          "abs_error": 2088.9
+        }
+      ],
+      "workingday": {
+        "mae": 62.0661,
+        "rmse": 94.7795,
+        "bias": 33.4415,
+        "n_observations": 455
+      },
+      "non_workingday": {
+        "mae": 78.6466,
+        "rmse": 114.0326,
+        "bias": 53.9339,
+        "n_observations": 215
+      },
+      "holiday": {
+        "mae": 188.6739,
+        "rmse": 229.8717,
+        "bias": 186.1096,
+        "n_observations": 23
+      },
+      "non_holiday": {
+        "mae": 63.0751,
+        "rmse": 93.5949,
+        "bias": 34.8241,
+        "n_observations": 647
+      }
+    }
+  }
+}
