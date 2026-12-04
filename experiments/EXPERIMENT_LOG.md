@@ -51,4 +51,4 @@ All experiments reported below were actually executed on CPU (Python 3.12.16). N
 
 - **Bottleneck Observed:** Initial `build_training_dataset` rebuilt historical dictionaries and hourly median `groupby` frames inside every training day loop ($O(D \cdot N)$), causing 3 fits (`180d`, `365d`, `expanding`) to exceed `60s`.
 - **Intervention:** Replaced repeated slicing with an $O(N)$ causal dense hourly grid advancing strictly day-by-day behind `forecast_origin`, verified numerically identical to `build_features` via unit tests.
-- **Measured Outcome:** `180d` fit = `3.23s`, `365d` fit = `4.15s`, `Expanding` fit = `7.59s`. Full 28-day daily-refit evaluation across all 3 models + calibration + perturbations completed in **`318.73s` (`5.31` minutes)**, under the `600s` CPU target.
+- **Measured Outcome:** `180d` fit = `3.23s`, `365d` fit = `4.15s`, `Expanding` fit = `7.59s`. Full 28-day daily-refit evaluation across all 3 models + calibration + perturbations completed in **`199.46s` (`3.32` minutes)**, well under the `600s` CPU target.

@@ -35,14 +35,14 @@ Status legend:
 | Model B: `HistGradientBoostingRegressor` | `VERIFIED` | `models/gradient_boosting.py` -> Test MAE `41.11`, RMSE `68.28` (Selected) |
 | Model C: Classical (`MSTL(24,168) + ARIMA(2,0,1)`) | `VERIFIED` | `models/classical_forecaster.py` -> Test MAE `67.39`, RMSE `101.36` |
 | Chronological pre-test tuning (`>=3` dimensions) | `VERIFIED` | `scripts/run_tuning.py` -> 14 runs (`TUNE-C4` val MAE `56.14`) |
-| Rolling 28-day evaluation under 10-min CPU budget | `VERIFIED` | `scripts/run_evaluation.py` -> `318.73s` (`5.31 min < 600s`) |
+| Rolling 28-day evaluation under 10-min CPU budget | `VERIFIED` | `scripts/run_evaluation.py` -> fresh `199.46s` (`3.32 min < 600s`) |
 
 ## 4. Explainability, Validation, Uncertainty & UI
 | Item | Status | Evidence / Command / File |
 |---|---|---|
 | Model-faithful daily & top-3 peak explanations | `VERIFIED` | `explainability/` (TreeSHAP `< 1e-2` reconciliation, Baseline lookup, Classical decomposition) |
 | Plain-language text free of raw identifiers | `VERIFIED` | `assert_no_technical_jargon` in `tests/explainability/` |
-| Perturbation-based explanation validation | `VERIFIED` | `scripts/run_explanation_validation.py` -> `13/27` checks reported honestly |
+| Perturbation-based explanation validation | `VERIFIED` | `scripts/run_explanation_validation.py` -> `14 PASS, 8 FAIL, 1 INCONCLUSIVE, 4 INVALID_TEST` (`63.6%` valid conclusive pass rate) |
 | Pre-test residual calibration & empirical test coverage | `VERIFIED` | `uncertainty/calibrator.py` (`78.51%` pre-test, `86.42%` out-of-sample test coverage) |
 | Forecast-time holiday/unusual-day warnings | `VERIFIED` | `2012-12-25` Christmas Day flagged `High Uncertainty` |
 | Aggregate operational recommendations (no station claims) | `VERIFIED` | `recommendations/operator_advisor.py` |
@@ -53,5 +53,5 @@ Status legend:
 |---|---|---|
 | Comprehensive `README.md` & `docs/` suite | `VERIFIED` | `README.md`, `docs/explanation_method_writeup.md`, `docs/data_and_leakage.md`, `docs/model_selection.md`, `docs/limitations.md` |
 | Demo script (`docs/demo_script.md`) | `VERIFIED` | `docs/demo_script.md` (with 4:20 structure & verbatim leakage statement) |
-| Live application screenshots | `NOT COMPLETE` | Pending headless capture verification (or user screen recording) |
+| Live application screenshots | `VERIFIED` | `reports/screenshots/01_forecast_explorer.png`, `02_model_laboratory.png`, `03_explanation_and_trust.png` (captured & visually verified) |
 | 3–5 minute recorded demo video + link in `README.md` | `NOT COMPLETE` | Requires user recording of the running Streamlit app |

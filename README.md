@@ -74,11 +74,11 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed module boundarie
 
 | Model | Type | Overall MAE | Overall RMSE | Holiday MAE (`2012-12-25`) | Total Wall Runtime (s) | Selected |
 |---|---|---:|---:|---:|---:|:---:|
-| **`hist_gradient_boosting`** | Feature-Based ML | **41.11** | **68.28** | **35.34** | 161.45 | **Yes** |
-| `seasonal_naive_weekly` | Baseline (`t - 168h`) | 62.88 | 110.18 | 197.35 | 3.64 | No |
-| `classical_mstl_arima` | Classical (`MSTL(24,168)+ARIMA`) | 67.39 | 101.36 | 188.67 | 98.29 | No |
+| **`hist_gradient_boosting`** | Feature-Based ML | **41.11** | **68.28** | **35.34** | 94.81 | **Yes** |
+| `seasonal_naive_weekly` | Baseline (`t - 168h`) | 62.88 | 110.18 | 197.35 | 2.00 | No |
+| `classical_mstl_arima` | Classical (`MSTL(24,168)+ARIMA`) | 67.39 | 101.36 | 188.67 | 65.65 | No |
 
-- **Total End-to-End Evaluation Runtime:** **`318.73s` (`5.31` minutes)** on CPU — well under the `< 10 minutes` (`600s`) budget.
+- **Total End-to-End Evaluation Runtime:** **`199.46s` (`3.32` minutes)** on CPU (`Python 3.12.16`, Intel64) — well under the `< 10 minutes` (`600s`) budget.
 - **Holiday Gain:** Tuned `HistGBR` cuts Christmas Day (`2012-12-25`) hourly MAE by **82.1%** (`35.34` vs `197.35` baseline) by modeling known-ahead `holiday` and `workingday` indicators.
 - See [`docs/EVALUATION.md`](docs/EVALUATION.md) and [`experiments/EXPERIMENT_LOG.md`](experiments/EXPERIMENT_LOG.md) for full segmented analysis.
 
@@ -87,8 +87,9 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed module boundarie
 ## 6. Explainability, Uncertainty & Perturbation Validation
 
 - **Model-Faithful Switching:** Changing the dashboard's model selector dynamically updates forecasts, metrics, recommendations, and explanations (`TreeSHAP` for `HistGBR`, exact `t-168h` lookup for Baseline, additive components for `MSTL+ARIMA`).
-- **Uncertainty Calibration:** Pre-test chronological residuals (`2012-11-06` to `2012-12-03`) yield `78.51%` in-calibration 80% interval coverage and **`86.42%` out-of-sample 80% coverage** (`mean width = 159.36` rentals/hr across `670` test hours); unusual-day alerts (e.g., Christmas Day) rely strictly on forecast-time calendar/historical signals.
-- **Perturbation Validation (`reports/explanation_validation.json`):** Calendar holiday counterfactuals passed `3/3` (`100%`, shifting commute peak forecasts by `-135` to `-258` rentals), while isolated vs. coherent lag/rolling perturbations passed `13/27` checks overall (`48.1%`), transparently documenting non-monotonic split behavior in unconstrained trees. See [`docs/explanation_method_writeup.md`](docs/explanation_method_writeup.md) and [`docs/EXPLANATION_VALIDATION.md`](docs/EXPLANATION_VALIDATION.md).
+- **Uncertainty Calibration:** Pre-test chronological residuals (`2012-11-06` to `2012-12-03`) yield `78.51%` in-calibration 80% interval coverage and **`86.42%` out-of-sample 80% coverage** (`mean width = 159.36` rentals/hr across `670` test hours); unusual-day alerts (e.g., Christmas Day) rely strictly on forecast-time calendar/historical signals and do not represent coverage guarantees.
+- **Perturbation Validation (`reports/explanation_validation.json`):** History-consistent perturbations rebuild dependent lags and rolling statistics via `build_features` and classify checks into `PASS`, `FAIL`, `INCONCLUSIVE`, and `INVALID_TEST`:
+  - Across `27` checks on `2012-12-04`, `2012-12-14`, `2012-12-25`, and `2012-12-31`: **`14 PASS`**, **`8 FAIL`**, **`1 INCONCLUSIVE`** (tree plateau on Christmas `lag_24h` drop), **`4 INVALID_TEST`** (diagnostic isolated raw column probes) — **`63.6%` (`14/22`) valid conclusive pass rate** (calendar holiday counterfactuals passed `3/3`, `100%`). See [`docs/explanation_method_writeup.md`](docs/explanation_method_writeup.md) and [`docs/EXPLANATION_VALIDATION.md`](docs/EXPLANATION_VALIDATION.md).
 
 ---
 
@@ -158,7 +159,18 @@ uv run python scripts/security_audit.py
 
 ---
 
-## 9. Limitations & Demo
+## 9. Dashboard Screenshots & Demo
+
+### Live Application Screenshots
+- **Forecast Explorer:** [`reports/screenshots/01_forecast_explorer.png`](reports/screenshots/01_forecast_explorer.png)
+- **Model Laboratory:** [`reports/screenshots/02_model_laboratory.png`](reports/screenshots/02_model_laboratory.png)
+- **Explanation & Trust Center:** [`reports/screenshots/03_explanation_and_trust.png`](reports/screenshots/03_explanation_and_trust.png)
+
+![Forecast Explorer](reports/screenshots/01_forecast_explorer.png)
+![Model Laboratory](reports/screenshots/02_model_laboratory.png)
+![Explanation and Trust Center](reports/screenshots/03_explanation_and_trust.png)
+
+## 10. Limitations & Demo Script
 
 - **Limitations:** Detailed in [`docs/limitations.md`](docs/limitations.md) — excludes target-day observed weather, predicts aggregate network demand (not station-level dock inventory), has sparse public holiday samples (`21` days across 2 years), and explanations reflect model attribution rather than causal proof.
 - **Demo Script:** [`docs/demo_script.md`](docs/demo_script.md)

@@ -1,9 +1,12 @@
 # Evaluation & Error Analysis — Untouched 28-Day Rolling Holdout
 
-**Evaluation Script:** `uv run python scripts/run_evaluation.py`  
+**Evaluation Script:** `uv run python scripts/run_evaluation.py`
+
+**Runtime Context:** `Python 3.12.16`, `Windows-10-10.0.19045-SP0 Intel64 Family 6 Model 142 Stepping 12, GenuineIntel`
+
 **Holdout Window:** `2012-12-04` to `2012-12-31` (`28` calendar days, `672` predicted hourly slots, `670` observed ground-truth hours)  
 **Refit Protocol:** Daily rolling refit (`refit_every_n_days=1`) strictly using observations `<= forecast_origin` (`(D-1) 23:00:00`)  
-**Combined Pipeline Wall Runtime:** `318.73s` (`5.31` minutes, well within `< 600s` CPU budget)
+**Combined Pipeline Wall Runtime:** `199.46s` (`3.32` minutes, well within `< 600s` CPU budget)
 
 ---
 
@@ -11,9 +14,9 @@
 
 | Model | Type | MAE | RMSE | Bias | Train Time (s) | Infer Time (s) | Wall Time (s) | Selected |
 |---|---|---:|---:|---:|---:|---:|---:|:---:|
-| `hist_gradient_boosting` | Feature-Based ML | **41.11** | **68.28** | **+10.79** | 157.23 | 3.65 | 161.45 | **Yes** |
-| `seasonal_naive_weekly` | Baseline | 62.88 | 110.18 | +35.46 | 0.04 | 2.93 | 3.64 | No |
-| `classical_mstl_arima` | Classical Time-Series | 67.39 | 101.36 | +40.02 | 97.58 | 0.30 | 98.29 | No |
+| `hist_gradient_boosting` | Feature-Based ML | **41.11** | **68.28** | **+10.79** | 91.94 | 2.51 | 94.81 | **Yes** |
+| `seasonal_naive_weekly` | Baseline | 62.88 | 110.18 | +35.46 | 0.02 | 1.58 | 2.00 | No |
+| `classical_mstl_arima` | Classical Time-Series | 67.39 | 101.36 | +40.02 | 65.04 | 0.25 | 65.65 | No |
 
 ### Key Takeaways
 - **Tuned HistGBR** reduces hourly MAE by **34.6%** (`41.11` vs `62.88`) and RMSE by **38.0%** (`68.28` vs `110.18`) over the seasonal naive baseline.
@@ -55,5 +58,5 @@
 
 `hist_gradient_boosting` (`TUNE-C4`) is selected as the primary application model because it achieves:
 1. Lowest MAE (`41.11`) and RMSE (`68.28`) across every segmented slice (working days, weekends, commute peaks, and holidays).
-2. Fast single-day live inference (`< 0.15s` per day; `3.65s` across 28 days) and full 28-day daily-refit evaluation in `161.45s`.
+2. Fast single-day live inference (`< 0.15s` per day; `2.51s` across 28 days) and full 28-day daily-refit evaluation in `94.81s`.
 3. Exact, additive TreeSHAP attributions reconciling to `< 1e-2` without future leakage.
