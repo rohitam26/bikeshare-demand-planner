@@ -7,7 +7,9 @@
     "validation_range": "2012-11-06 to 2012-12-03",
     "calibration_rows": 670,
     "empirical_coverage_80": 0.7851,
-    "global_mae": 56.1364
+    "global_mae": 56.1364,
+    "out_of_sample_test_coverage_80": 0.8642,
+    "out_of_sample_mean_interval_width": 159.36
   },
   "model_comparison": [
     {

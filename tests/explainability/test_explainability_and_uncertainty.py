@@ -104,12 +104,12 @@ def test_perturbation_validation_passes_for_fitted_histgbr() -> None:
 
 def test_holiday_uncertainty_flag_and_recommendation_scope() -> None:
     history = _make_history_with_holiday(days=42, end_date="2012-12-24")
-    # Calibration DataFrame from synthetic pre-test predictions
+    # Calibration DataFrame from synthetic pre-test predictions with spread across days
     cal_df = pd.DataFrame(
         {
             "target_hour": list(range(24)) * 5,
             "predicted_demand": [150.0] * 120,
-            "actual_demand": [160.0 if i % 2 == 0 else 135.0 for i in range(120)],
+            "actual_demand": [150.0 + ((i // 24) - 2) * 12.0 for i in range(120)],
         }
     )
     calibrator = ResidualCalibrator.fit_from_validation_predictions(cal_df)
@@ -136,3 +136,9 @@ def test_holiday_uncertainty_flag_and_recommendation_scope() -> None:
     rec = generate_operational_recommendations(fc.predictions, exp, rel)
     assert len(rec.peak_windows) == 3
     assert "not indicate station-level inventory" in rec.scope_limitation.lower()
+
+    # Verify out-of-sample coverage evaluation method
+    oos = calibrator.evaluate_interval_coverage(cal_df)
+    assert oos["n_observed"] == 120
+    assert 0.5 <= oos["empirical_coverage_80"] <= 1.0
+    assert oos["mean_interval_width"] > 0.0

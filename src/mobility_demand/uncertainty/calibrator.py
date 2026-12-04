@@ -91,6 +91,31 @@ class ResidualCalibrator:
             calibration_rows=int(len(eval_df)),
         )
 
+    def evaluate_interval_coverage(
+        self, test_predictions_df: pd.DataFrame
+    ) -> dict[str, float | int]:
+        """Evaluate out-of-sample 80% interval empirical coverage and mean width."""
+        eval_df = test_predictions_df.dropna(subset=["actual_demand"]).copy()
+        if eval_df.empty:
+            raise ValueError("Test predictions DataFrame has no observed actuals.")
+
+        covered: list[bool] = []
+        widths: list[float] = []
+        for _, row in eval_df.iterrows():
+            hr = int(row["target_hour"])
+            pred = float(row["predicted_demand"])
+            actual = float(row["actual_demand"])
+            lo = max(0.0, pred + self.q10_by_hour.get(hr, self.global_q10))
+            hi = max(lo, pred + self.q90_by_hour.get(hr, self.global_q90))
+            covered.append(lo <= actual <= hi)
+            widths.append(hi - lo)
+
+        return {
+            "n_observed": int(len(eval_df)),
+            "empirical_coverage_80": round(float(np.mean(covered)), 4),
+            "mean_interval_width": round(float(np.mean(widths)), 2),
+        }
+
     def assess_target_day(
         self,
         *,

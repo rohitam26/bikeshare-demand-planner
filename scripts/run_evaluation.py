@@ -133,6 +133,9 @@ def main() -> None:
     combined_preds.to_parquet(eval_artifacts_dir / "test_predictions_28d.parquet", index=False)
     joblib.dump(calibrator, eval_artifacts_dir / "pretest_residual_calibrator.joblib")
 
+    selected_test_preds = combined_preds[combined_preds["model_name"] == "hist_gradient_boosting"]
+    out_of_sample_cov = calibrator.evaluate_interval_coverage(selected_test_preds)
+
     # 3. Explanation perturbation validation across representative test days (normal + holiday)
     sample_dates = [test_dates[0], test_dates[10], "2012-12-25", test_dates[-1]]
     seen_dates = list(dict.fromkeys(sample_dates))
@@ -169,6 +172,8 @@ def main() -> None:
             "calibration_rows": calibrator.calibration_rows,
             "empirical_coverage_80": calibrator.empirical_coverage_80,
             "global_mae": round(calibrator.global_mae, 4),
+            "out_of_sample_test_coverage_80": out_of_sample_cov["empirical_coverage_80"],
+            "out_of_sample_mean_interval_width": out_of_sample_cov["mean_interval_width"],
         },
         "model_comparison": comparison_rows,
         "segmented_evaluation": segmented_reports,

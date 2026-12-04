@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -91,3 +92,42 @@ def test_same_day_weather_mutation_and_single_origin_invariance() -> None:
     # All 24 rows share identical origin-level recent stats (not updated mid-day)
     assert built_a.features["recent_24h_mean"].nunique() == 1
     assert built_a.features["recent_7d_mean"].nunique() == 1
+
+
+def test_target_day_demand_mutation_does_not_alter_any_model_forecast() -> None:
+    """Changing actual target-day demand must not affect any forecast produced at origin."""
+    from mobility_demand.models import (
+        ClassicalMSTLArimaForecaster,
+        HistGBRForecaster,
+        SeasonalNaiveBaseline,
+    )
+
+    hist = _make_history_through("2012-12-31 23:00:00", days=35)
+    target_date = "2013-01-01"  # Also verifies year-boundary rollover 2012->2013
+    origin = get_forecast_origin(target_date)
+    target_ts = get_target_day_timestamps(target_date)
+
+    # Create two full datasets differing ONLY on target_date's future cnt values
+    future_a = pd.DataFrame({"timestamp": target_ts, "cnt": 10.0})
+    future_b = pd.DataFrame({"timestamp": target_ts, "cnt": 9999.0})
+    df_a = pd.concat([hist[["timestamp", "cnt"]], future_a], ignore_index=True)
+    df_b = pd.concat([hist[["timestamp", "cnt"]], future_b], ignore_index=True)
+
+    for model_a, model_b in (
+        (SeasonalNaiveBaseline(), SeasonalNaiveBaseline()),
+        (
+            HistGBRForecaster(history_days=28, max_iter=20),
+            HistGBRForecaster(history_days=28, max_iter=20),
+        ),
+        (
+            ClassicalMSTLArimaForecaster(history_days=28),
+            ClassicalMSTLArimaForecaster(history_days=28),
+        ),
+    ):
+        ha = df_a[df_a["timestamp"] <= origin].copy()
+        hb = df_b[df_b["timestamp"] <= origin].copy()
+        pa = model_a.fit(ha, origin).predict_day(ha, target_date, origin)
+        pb = model_b.fit(hb, origin).predict_day(hb, target_date, origin)
+        assert len(pa.predictions) == 24
+        assert np.all(np.isfinite(pa.predictions))
+        np.testing.assert_allclose(pa.predictions, pb.predictions)
