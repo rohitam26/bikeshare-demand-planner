@@ -123,3 +123,15 @@ def assert_forecast_origin_integrity(
         target_rows=int(len(tgt_ts)),
         excluded_target_columns=tuple(sorted(FORBIDDEN_TARGET_OBSERVED_COLUMNS)),
     )
+
+
+def get_forecast_origin(target_date: str | pd.Timestamp) -> pd.Timestamp:
+    """Return the forecast origin (23:00 on the day before ``target_date``)."""
+    day_start = pd.Timestamp(target_date).normalize()
+    return day_start - pd.Timedelta(hours=1)
+
+
+def get_target_day_timestamps(target_date: str | pd.Timestamp) -> pd.DatetimeIndex:
+    """Return the 24 hourly timestamps (00:00..23:00) for ``target_date``."""
+    day_start = pd.Timestamp(target_date).normalize()
+    return pd.date_range(start=day_start, periods=24, freq="1h")

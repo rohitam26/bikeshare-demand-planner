@@ -11,8 +11,11 @@ import pandas as pd
 from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.seasonal import MSTL
 
-from mobility_demand.features.contract import LeakageError, assert_forecast_origin_integrity
-from mobility_demand.forecasting.splits import get_target_day_timestamps
+from mobility_demand.features.contract import (
+    LeakageError,
+    assert_forecast_origin_integrity,
+    get_target_day_timestamps,
+)
 from mobility_demand.models.base import BaseForecaster, ForecastOutput
 
 

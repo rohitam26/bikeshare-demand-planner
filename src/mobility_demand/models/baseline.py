@@ -8,8 +8,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from mobility_demand.features.contract import LeakageError, assert_forecast_origin_integrity
-from mobility_demand.forecasting.splits import get_target_day_timestamps
+from mobility_demand.features.contract import (
+    LeakageError,
+    assert_forecast_origin_integrity,
+    get_target_day_timestamps,
+)
 from mobility_demand.models.base import BaseForecaster, ForecastOutput
 
 

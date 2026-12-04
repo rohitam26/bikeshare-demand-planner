@@ -10,8 +10,7 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from mobility_demand.features.builder import FeatureConfig, build_features, build_training_dataset
-from mobility_demand.features.contract import LeakageError
-from mobility_demand.forecasting.splits import get_target_day_timestamps
+from mobility_demand.features.contract import LeakageError, get_target_day_timestamps
 from mobility_demand.models.base import BaseForecaster, ForecastOutput
 
 
