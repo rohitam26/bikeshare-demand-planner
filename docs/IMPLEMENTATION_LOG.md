@@ -27,3 +27,13 @@ Concise chronological log of real engineering actions, verification checks, and 
 - Implemented Model B `HistGBRForecaster` (`HistGradientBoostingRegressor` with configurable history window, lags, and training-only background sample).
 - Benchmarked 3 classical `statsmodels` formulations on 7 pre-test validation days: `Pure SARIMA(1,0,1)(1,1,1,24)` (`MAE=72.13, 104.52s`), `Harmonic ARIMAX(2,0,1)` (`MAE=62.49, 44.81s`), and `MSTL(24,168)+ARIMA(2,0,1)` (`MAE=56.48, 16.52s`), selecting `ClassicalMSTLArimaForecaster` (`TD-04`).
 - Added `tests/unit/test_models.py` (19 tests passing, Ruff clean).
+
+## 2026-12-05 — Milestone 5–7: Tuning, Rolling Evaluation, Explainability, Uncertainty & Dashboard
+- Executed 14 chronological pre-test tuning runs (`scripts/run_tuning.py`), selecting `TUNE-C4` (`history_days=365`, `lags=[24, 168, 336] + rolling`, `lr=0.10`, `max_iter=150`, `max_leaf_nodes=31`, `l2=0.5`; val MAE `56.1364`).
+- Optimized `build_training_dataset` from $O(D \cdot N)$ to $O(N)$ causal grid construction (`365d` fit time `4.15s`), verified identical to `build_features`.
+- Executed untouched 28-day rolling evaluation (`scripts/run_evaluation.py`) in `318.73s` (`< 600s` budget):
+  - `hist_gradient_boosting`: MAE `41.11`, RMSE `68.28`, Holiday MAE `35.34`, wall `161.45s` (Selected).
+  - `seasonal_naive_weekly`: MAE `62.88`, RMSE `110.18`, Holiday MAE `197.35`, wall `3.64s`.
+  - `classical_mstl_arima`: MAE `67.39`, RMSE `101.36`, Holiday MAE `188.67`, wall `98.29s`.
+- Implemented TreeSHAP + baseline + classical explainability, perturbation validation (`13/27` checks reported honestly), pre-test residual calibration (`78.51%` in-calibration coverage), aggregate operational recommendations, and the 4-view Streamlit dashboard.
+- Verified `ruff check .`, `ruff format --check .`, and `pytest` (`28 passed in 47.85s`, including Streamlit `AppTest`).
