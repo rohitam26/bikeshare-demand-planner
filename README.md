@@ -87,7 +87,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed module boundarie
 ## 6. Explainability, Uncertainty & Perturbation Validation
 
 - **Model-Faithful Switching:** Changing the dashboard's model selector dynamically updates forecasts, metrics, recommendations, and explanations (`TreeSHAP` for `HistGBR`, exact `t-168h` lookup for Baseline, additive components for `MSTL+ARIMA`).
-- **Uncertainty Calibration:** Pre-test chronological residuals (`2012-11-06` to `2012-12-03`) yield `78.51%` in-calibration 80% interval coverage; unusual-day alerts (e.g., Christmas Day) rely strictly on forecast-time calendar/historical signals.
+- **Uncertainty Calibration:** Pre-test chronological residuals (`2012-11-06` to `2012-12-03`) yield `78.51%` in-calibration 80% interval coverage and **`86.42%` out-of-sample 80% coverage** (`mean width = 159.36` rentals/hr across `670` test hours); unusual-day alerts (e.g., Christmas Day) rely strictly on forecast-time calendar/historical signals.
 - **Perturbation Validation (`reports/explanation_validation.json`):** Calendar holiday counterfactuals passed `3/3` (`100%`, shifting commute peak forecasts by `-135` to `-258` rentals), while isolated vs. coherent lag/rolling perturbations passed `13/27` checks overall (`48.1%`), transparently documenting non-monotonic split behavior in unconstrained trees. See [`docs/explanation_method_writeup.md`](docs/explanation_method_writeup.md) and [`docs/EXPLANATION_VALIDATION.md`](docs/EXPLANATION_VALIDATION.md).
 
 ---
@@ -128,29 +128,30 @@ uv run python scripts/run_explanation_validation.py
 uv run streamlit run app/Home.py
 ```
 
-### Run Tests & Static Quality Checks
+### Run Tests, Lint & Security Audit
 ```powershell
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest
+uv run python scripts/security_audit.py
 ```
-*(Latest verified run: `28 passed in 47.85s`, `0` skipped, Ruff clean across 69 files.)*
 
 ---
 
 ## 8. Repository Structure
 
 ```text
-├── app/                         # Streamlit dashboard (Home.py + 3 multipage views + components)
-├── artifacts/evaluation/        # Pre-test residual calibrator & 28-day test predictions
+├── app/                         # Streamlit dashboard (Home.py, 01_Model_Laboratory.py, 02_Explanation_and_Trust.py, components/)
+├── artifacts/evaluation/        # Pre-test residual calibrator & 28-day test predictions (gitignored)
 ├── data/                        # raw/ (gitignored), processed/ (gitignored), sample/
-├── docs/                        # Audit, architecture, leakage, methodology, write-up, demo script
+├── docs/                        # Audit, architecture, data/leakage, model selection, checklist, write-up, demo script
 ├── experiments/results/         # Pre-test tuning logs & summary JSON
 ├── reports/figures/             # EDA plots, model_comparison.csv, evaluation_summary.json
-├── scripts/                     # CLI entry points for data, EDA, tuning, evaluation, validation
+├── scripts/                     # CLI entry points for data, EDA, tuning, evaluation, validation, security audit
 ├── src/mobility_demand/         # Core package (data, features, models, forecasting, evaluation, explainability, uncertainty, recommendations)
 ├── tests/                       # unit/, leakage/, explainability/, app/ tests
-├── .github/workflows/ci.yml     # Automated Ruff + Pytest CI
+├── .github/workflows/ci.yml     # Automated Ruff + Pytest CI (least-privilege contents: read)
+├── LICENSE                      # MIT License
 ├── pyproject.toml
 └── uv.lock
 ```

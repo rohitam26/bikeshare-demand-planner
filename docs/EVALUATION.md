@@ -46,7 +46,8 @@
 
 - **Calibration Window:** Pre-test validation (`2012-11-06` to `2012-12-03`, `670` rows).
 - **In-Calibration Empirical 80% Coverage:** `78.51%` (`0.7851`).
-- **Limitation:** Empirical residual quantiles calibrated on November (`2012-11`) reflect typical autumn variance and do not guarantee 80% coverage during December winter storms or unflagged holiday-eve days (`Dec 24`).
+- **Out-of-Sample 28-Day Test Empirical 80% Coverage (`670` observed hours):** **`86.42%`** (`0.8642`), mean interval width **`159.36`** rentals/hr.
+- **Limitation:** Empirical residual quantiles calibrated on November (`2012-11`) are slightly wider than December's overall MAE (`56.14` vs `41.11`), yielding conservative 86.4% out-of-sample coverage overall while still under-covering extreme winter storms or unflagged holiday-eve days (`Dec 24`, `Dec 26`).
 
 ---
 

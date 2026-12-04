@@ -37,3 +37,9 @@ Concise chronological log of real engineering actions, verification checks, and 
   - `classical_mstl_arima`: MAE `67.39`, RMSE `101.36`, Holiday MAE `188.67`, wall `98.29s`.
 - Implemented TreeSHAP + baseline + classical explainability, perturbation validation (`13/27` checks reported honestly), pre-test residual calibration (`78.51%` in-calibration coverage), aggregate operational recommendations, and the 4-view Streamlit dashboard.
 - Verified `ruff check .`, `ruff format --check .`, and `pytest` (`28 passed in 47.85s`, including Streamlit `AppTest`).
+
+## 2026-12-05 — Final Audit Hardening, Out-of-Sample Coverage & Dashboard Polish
+- Added `ResidualCalibrator.evaluate_interval_coverage`, measuring **`86.42%` out-of-sample 80% empirical coverage** (`mean width = 159.36` rentals/hr across `670` test hours) and persisted it to `reports/evaluation_summary.json`.
+- Upgraded Streamlit dashboard to 3 streamlined pages: `Home.py` (Forecast Explorer with Expected Peak Hour KPI + `2013-01-01` future-date demo with no fabricated actuals), `01_Model_Laboratory.py` (with Runtime vs. Accuracy trade-off chart & classical screening notes), and `02_Explanation_and_Trust.py` (with out-of-sample coverage & feature availability catalog).
+- Hardened CI (`.github/workflows/ci.yml` with `permissions: contents: read`), added MIT `LICENSE`, `scripts/security_audit.py`, `docs/security_checklist.md`, `docs/data_and_leakage.md`, `docs/model_selection.md`, and `docs/implementation_checklist.md`.
+- Expanded adversarial tests for target-day `cnt` mutation invariance across all 3 models, year-boundary rollover (`2012-12-31` -> `2013-01-01`), and future-date rendering.

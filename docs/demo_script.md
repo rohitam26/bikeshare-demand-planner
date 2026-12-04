@@ -1,38 +1,37 @@
 # 3–5 Minute Demo Video Script
 
-**Target Duration:** ~4 minutes (`03:30` – `04:30`)  
-**Setup:** Launch the dashboard via `uv run streamlit run app/Home.py` at 1280×720 or 1920×1080 resolution with browser zoom at 100%.
+**Target Duration:** ~4 minutes (`04:20`)
+
+**Setup:** Launch `uv run streamlit run app/Home.py` at `1280x720` or `1920x1080` resolution (100% browser zoom).
 
 ---
 
-## Segment 1 — Problem, Leakage Statement & Normal Working Day (`0:00 – 0:55`)
-- **Action:** Show `Home.py` (Forecast Explorer) with a normal working day selected (e.g., `2012-12-04 (Tue)`) and **Gradient Boosting Forecaster (Selected Best Model)** active.
-- **Narration:**
-  - Introduce the **Mobility Demand Modeling System**: built for city bike-share operations staff to plan fleet readiness 24 hours ahead.
-  - Emphasize the **strict forecast-origin contract**: every hourly prediction from `00:00` to `23:00` is generated at `23:00` the evening before. Target-day actual demand never enters later hours, and observed target-day weather is excluded because real operators do not have perfect future weather observations.
-  - Point out the bimodal commuter peaks (`08:00`, `17:00`, `18:00`), the **Top 3 Peak-Hour Table**, plain-language **Daily & Peak Explanations**, and **Operational Recommendations** (explicitly scoped to aggregate network demand, not individual stations).
+## 0:00–0:30 — Introduction
+- Explain the city bike-share operational planning problem: operations teams need reliable 24-hour-ahead hourly demand forecasts each evening before morning/evening commute surges.
+- Introduce **Mobility Demand Modeling System** on the **Forecast Explorer** page (`Home.py`).
 
-## Segment 2 — Dynamic Model Switch (`0:55 – 1:40`)
-- **Action:** Switch the sidebar **Forecasting Model** selector from `Gradient Boosting Forecaster` to `Same-Hour Last Week Baseline`.
-- **Narration:**
-  - Show that the 24-hour forecast curve, 28-day test MAE/RMSE metrics, peak table, operational recommendations, and **explanations** all update immediately.
-  - Point out that the baseline explanation explicitly cites the exact timestamp copied from seven days earlier rather than displaying fake feature attributions.
-  - Switch back to `Gradient Boosting Forecaster` (or briefly show `Classical Multi-Seasonal Benchmark`).
+## 0:30–1:15 — Normal Test Day
+- Select a normal working test day (e.g., `2012-12-04 (Tue)`) with **Gradient Boosting Forecaster (Selected Best Model)** active.
+- Walk through the 24-hour predicted vs. actual chart with the pre-test calibrated 80% prediction interval, Expected Peak Hour KPI, Top-3 Peak-Hour table, plain-language explanations, and aggregate operational recommendations.
 
-## Segment 3 — Unusual Public Holiday & Uncertainty (`1:40 – 2:30`)
-- **Action:** Select `2012-12-25 (Tue) — Public Holiday` (Christmas Day) in the Date Picker.
-- **Narration:**
-  - Highlight the **High Uncertainty** banner triggered strictly from forecast-time information (scheduled public holiday with sparse historical holiday coverage), without inspecting target-day actuals or weather.
-  - Show how the ML model adjusts downward compared to a typical Tuesday and why the uncertainty band and operational guidance advise monitoring early-day pace.
+## 1:15–1:55 — Model Switching
+- Switch the **Forecasting Model** selector from `Gradient Boosting Forecaster` to `Same-Hour Last Week Baseline`.
+- Show that the 24-hour chart, 28-day MAE/RMSE metrics (`41.11` -> `62.88`), peak ranking, recommendations, and explanations update immediately (baseline cites exact `t - 168h` timestamps rather than synthetic SHAP values).
+- Switch back to `Gradient Boosting Forecaster` (or briefly show a future date `2013-01-01` displaying `Future / Unavailable` with no fabricated actuals).
 
-## Segment 4 — Model Comparison & Tuning Evidence (`2:30 – 3:20`)
-- **Action:** Open **Model Comparison** (`1_Model_Comparison`) page.
-- **Narration:**
-  - Walk through the untouched 28-day rolling test comparison table and bar chart across all three model families (Seasonal Naive Baseline, Tuned HistGBR, Classical MSTL+ARIMA), highlighting MAE, RMSE, and total CPU runtime well under the 10-minute budget.
-  - Scroll briefly to the **Pre-Test Chronological Tuning** table showing the three tuned dimensions (history length `365d`, lag set, and tree complexity) evaluated prior to touching the test window.
+## 1:55–2:35 — Unusual Public Holiday
+- Select `2012-12-25 (Tue) — Public Holiday` (Christmas Day).
+- Highlight the **High Uncertainty** banner triggered strictly from forecast-time calendar support (`holiday=1`), and show how `HistGBR` cuts holiday MAE by 82.1% (`35.34` vs `197.35` baseline) while communicating uncertainty honestly.
 
-## Segment 5 — Explanation Validation (`3:20 – 4:10`)
-- **Action:** Open **Explanation Validation** (`2_Explanation_Validation`) page.
-- **Narration:**
-  - Show the persisted counterfactual perturbation test results across representative test days and run a quick live perturbation slider adjustment (e.g., `+25%` on previous-week demand) to demonstrate that the prediction shifts in the stated direction.
-  - Close by noting the non-causal distinction (attributions reflect model sensitivity, not causal interventions) and pointing to the **Methodology & Reliability** page.
+## 2:35–3:15 — Model Laboratory (Model Comparison)
+- Navigate to **Model Laboratory** (`01_Model_Laboratory`).
+- Show the 28-day MAE, RMSE, CPU runtime (`318.73s` total `< 600s`), Runtime vs. Accuracy trade-off scatter, classical screening notes, pre-test chronological tuning results (`TUNE-C4`), and model selection justification.
+
+## 3:15–3:50 — Explanation Validation
+- Navigate to **Explanation & Trust** (`02_Explanation_and_Trust`).
+- Show the persisted counterfactual perturbation results (`reports/explanation_validation.json`) and adjust the live perturbation slider (`+25%` previous-week demand) to show the original vs. modified prediction and honest sensitivity validation outcome.
+
+## 3:50–4:20 — Leakage Statement
+Read clearly on camera:
+
+> "Each forecast is generated at the previous day's 23:00 forecast origin. All 24 hourly predictions are produced using only information available at that time. Target-day demand and observed target-day weather are not used as forecast inputs. Previously completed days become available to later forecast origins only after they have occurred."
