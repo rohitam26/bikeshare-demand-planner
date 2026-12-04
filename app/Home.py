@@ -10,7 +10,6 @@ from components.state import (
     MODEL_LABELS,
     get_day_forecast_package,
     load_dataset_and_dates,
-    load_evaluation_summary,
     load_model_comparison_df,
 )
 from mobility_demand.features.calendar import KNOWN_US_HOLIDAYS_2011_2012
@@ -22,7 +21,7 @@ st.set_page_config(
     layout="wide",
 )
 
-st.title("Mobility Demand Modeling System")
+st.title("Mobility Demand Modeling System — Forecast Explorer")
 st.caption(
     "Explainable 24-hour-ahead bike-share demand planning | "
     "Single forecast origin prior to target day | No target-day weather leakage"
@@ -31,7 +30,6 @@ st.caption(
 try:
     full_df, test_dates = load_dataset_and_dates()
     comp_df = load_model_comparison_df()
-    eval_summary = load_evaluation_summary()
 except FileNotFoundError as exc:
     st.error(str(exc))
     st.info(
@@ -39,18 +37,24 @@ except FileNotFoundError as exc:
     )
     st.stop()
 
+FUTURE_DEMO_DATE = (pd.Timestamp(test_dates[-1]) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+selectable_dates = [*test_dates, FUTURE_DEMO_DATE]
+
 
 def _format_date_option(date_str: str) -> str:
     day_name = pd.Timestamp(date_str).strftime("%a")
-    tag = " — Public Holiday" if date_str in KNOWN_US_HOLIDAYS_2011_2012 else ""
-    return f"{date_str} ({day_name}){tag}"
+    if date_str == FUTURE_DEMO_DATE:
+        return f"{date_str} ({day_name}) — Future Date (No Actuals)"
+    if date_str in KNOWN_US_HOLIDAYS_2011_2012:
+        return f"{date_str} ({day_name}) — Public Holiday"
+    return f"{date_str} ({day_name})"
 
 
 with st.sidebar:
     st.header("Planning Controls")
     selected_date = st.selectbox(
-        "Target Forecast Date (28-Day Test Window)",
-        options=test_dates,
+        "Target Forecast Date",
+        options=selectable_dates,
         index=0,
         format_func=_format_date_option,
     )
@@ -74,7 +78,6 @@ exp = pkg.explanation
 rel = pkg.reliability
 rec = pkg.recommendation
 
-# Top reliability signal banner
 if rel.reliability_level == "High Uncertainty":
     st.warning(f"**{rel.reliability_level}** — {rel.operator_message}")
 elif rel.reliability_level == "Elevated Uncertainty":
@@ -82,7 +85,6 @@ elif rel.reliability_level == "Elevated Uncertainty":
 else:
     st.success(f"**{rel.reliability_level}** — {rel.operator_message}")
 
-# Model test-period error summary row
 model_mae_str = "N/A"
 model_rmse_str = "N/A"
 if not comp_df.empty:
@@ -92,16 +94,20 @@ if not comp_df.empty:
         model_rmse_str = f"{float(m_row['rmse'].iloc[0]):.2f}"
 
 actual_total = sum(pkg.actual_hourly.values()) if pkg.actual_hourly else None
+top_peak = exp.peak_hours[0] if exp.peak_hours else None
+top_peak_label = f"{top_peak.hour:02d}:00–{(top_peak.hour + 1) % 24:02d}:00" if top_peak else "N/A"
+top_peak_val = f"~{top_peak.predicted_demand:,.0f} rentals" if top_peak else ""
 
 col1, col2, col3, col4, col5 = st.columns(5)
 col1.metric(
     "Predicted Daily Rentals",
     f"{exp.predicted_daily_total:,.0f}",
-    delta=f"{exp.difference_from_reference:+,.0f} vs. typical day",
+    delta=f"{exp.difference_from_reference:+,.0f} vs. typical ({exp.comparable_reference_total:,.0f})",
 )
 col2.metric(
-    "Typical Comparable Day",
-    f"{exp.comparable_reference_total:,.0f}",
+    "Expected Peak Hour",
+    top_peak_label,
+    delta=top_peak_val,
 )
 col3.metric(
     "Observed Actual Total (Eval)",
@@ -117,10 +123,8 @@ col5.metric(
     f"{model_rmse_str} / hr",
 )
 
-# 24-hour forecast chart
 st.plotly_chart(build_24h_forecast_chart(pkg), width="stretch")
 
-# Explanations + Peak Hours Table
 left_col, right_col = st.columns([1.25, 1.0])
 
 with left_col:
@@ -152,7 +156,7 @@ with st.expander("Engineering & Attribution Details (Technical View)"):
     st.write(
         f"**Selected Model:** `{exp.selected_model}` ({exp.model_type}) | "
         f"**Forecast Origin:** `{exp.forecast_origin}` | "
-        f"**Pre-test 80% Interval Calibration Coverage:** `{rel.calibration_empirical_coverage_80:.1%}`"
+        f"**Pre-test 80% Calibration Coverage:** `{rel.calibration_empirical_coverage_80:.1%}`"
     )
     if exp.reconciliation_abs_error is not None:
         st.write(

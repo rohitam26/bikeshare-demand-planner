@@ -67,3 +67,24 @@ def test_prediction_service_switches_all_three_models() -> None:
     )
     assert len(peaks) == 3
     assert peaks[0]["Rank"] == 1
+
+
+def test_future_date_returns_predictions_without_fabricated_actuals() -> None:
+    df = _make_sample_full_df(45)  # ends 2012-12-31
+    cal_df = pd.DataFrame(
+        {
+            "target_hour": list(range(24)) * 3,
+            "predicted_demand": [140.0] * 72,
+            "actual_demand": [150.0] * 72,
+        }
+    )
+    calibrator = ResidualCalibrator.fit_from_validation_predictions(cal_df)
+    future_pkg = create_forecast_package_for_day(
+        full_df=df,
+        target_date="2013-01-01",
+        model=build_selectable_model("hist_gradient_boosting"),
+        calibrator=calibrator,
+        include_actuals=True,
+    )
+    assert len(future_pkg.forecast.predictions) == 24
+    assert future_pkg.actual_hourly == {}

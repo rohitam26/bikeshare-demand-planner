@@ -18,32 +18,47 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
     assert not at.exception
 
     if not DATA_AVAILABLE:
-        # In clean CI without raw data downloaded, verify graceful empty-state error handling
         assert len(at.error) >= 1
         return
 
     assert len(at.metric) >= 5
     assert len(at.dataframe) >= 1
 
-    # Switch date to Christmas Day (2012-12-25) and switch model to Baseline
     date_box = at.sidebar.selectbox[0]
     model_box = at.sidebar.selectbox[1]
+
+    # Switch to Christmas Day -> High Uncertainty warning
     holiday_option = next(opt for opt in date_box.options if "2012-12-25" in opt)
     date_box.set_value(holiday_option).run()
     assert not at.exception
-    assert len(at.warning) >= 1  # High Uncertainty warning on Christmas Day
+    assert len(at.warning) >= 1
 
+    # Switch model to Baseline -> updates cleanly
     baseline_option = next(opt for opt in model_box.options if "Baseline" in opt)
     model_box.set_value(baseline_option).run()
     assert not at.exception
 
+    # Switch to Future Date (2013-01-01) -> shows Future / Unavailable without fabricated actuals
+    future_option = next(opt for opt in date_box.options if "2013-01-01" in opt)
+    date_box.set_value(future_option).run()
+    assert not at.exception
+    assert any(m.value == "Future / Unavailable" for m in at.metric)
 
-def test_secondary_streamlit_pages_render_without_error() -> None:
+
+def test_model_laboratory_and_trust_pages_render_without_error() -> None:
     for rel_path in (
-        "app/pages/1_Model_Comparison.py",
-        "app/pages/2_Explanation_Validation.py",
-        "app/pages/3_Methodology_and_Reliability.py",
+        "app/pages/01_Model_Laboratory.py",
+        "app/pages/02_Explanation_and_Trust.py",
     ):
         at = AppTest.from_file(str(PROJECT_ROOT / rel_path), default_timeout=30)
         at.run()
         assert not at.exception, f"Exception on {rel_path}: {at.exception}"
+
+    if DATA_AVAILABLE:
+        trust = AppTest.from_file(
+            str(PROJECT_ROOT / "app" / "pages" / "02_Explanation_and_Trust.py"),
+            default_timeout=30,
+        ).run()
+        baseline_opt = next(opt for opt in trust.sidebar.selectbox[1].options if "Baseline" in opt)
+        trust.sidebar.selectbox[1].set_value(baseline_opt).run()
+        assert not trust.exception

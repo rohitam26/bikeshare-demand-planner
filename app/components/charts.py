@@ -18,7 +18,6 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
 
     fig = go.Figure()
 
-    # 80% pre-test calibrated uncertainty band
     fig.add_trace(
         go.Scatter(
             x=hour_labels + hour_labels[::-1],
@@ -27,11 +26,10 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
             fillcolor="rgba(37, 99, 235, 0.14)",
             line={"color": "rgba(255,255,255,0)"},
             hoverinfo="skip",
-            name="Typical 80% Historical Error Range",
+            name="Pre-Test Calibrated 80% Interval",
         )
     )
 
-    # Forecast curve
     fig.add_trace(
         go.Scatter(
             x=hour_labels,
@@ -44,7 +42,6 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
         )
     )
 
-    # Actual observed rentals (evaluation only, when available)
     if pkg.actual_hourly:
         actual_x = [f"{h:02d}:00" for h in hours if h in pkg.actual_hourly]
         actual_y = [pkg.actual_hourly[h] for h in hours if h in pkg.actual_hourly]
@@ -60,7 +57,6 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
             )
         )
 
-    # Highlight top-3 predicted peak hours
     for peak in pkg.explanation.peak_hours:
         hr_str = f"{peak.hour:02d}:00"
         fig.add_annotation(
@@ -118,6 +114,46 @@ def build_model_comparison_bar(comp_df: pd.DataFrame) -> go.Figure:
         barmode="group",
         xaxis_title="Forecasting Approach",
         yaxis_title="Error (Rentals / Hour)",
+        template="plotly_white",
+        height=380,
+        margin={"l": 45, "r": 25, "t": 65, "b": 45},
+    )
+    return fig
+
+
+def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
+    """Plot 28-day CPU wall runtime against test MAE to illustrate operational trade-offs."""
+    colors = ["#1d4ed8" if bool(sel) else "#64748b" for sel in comp_df["selected_for_app"]]
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=comp_df["total_evaluation_runtime_sec"],
+            y=comp_df["mae"],
+            mode="markers+text",
+            text=comp_df["model_name"],
+            textposition="top center",
+            marker={
+                "size": 16,
+                "color": colors,
+                "line": {"width": 1.5, "color": "#0f172a"},
+            },
+            hovertemplate=(
+                "<b>%{text}</b><br>28-Day Runtime: %{x:.2f}s<br>"
+                "Test MAE: %{y:.2f} rentals/hr<extra></extra>"
+            ),
+        )
+    )
+    fig.add_vline(
+        x=600,
+        line_dash="dash",
+        line_color="#dc2626",
+        annotation_text="10-min CPU Budget (600s)",
+        annotation_position="top left",
+    )
+    fig.update_layout(
+        title="Operational Trade-Off: 28-Day CPU Runtime vs. Forecast MAE",
+        xaxis_title="Total 28-Day Rolling Evaluation Runtime (Seconds)",
+        yaxis_title="28-Day Test MAE (Rentals / Hour)",
         template="plotly_white",
         height=380,
         margin={"l": 45, "r": 25, "t": 65, "b": 45},
