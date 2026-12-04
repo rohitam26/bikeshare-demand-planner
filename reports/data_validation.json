@@ -1,0 +1,46 @@
+{
+  "passed": true,
+  "row_count": 17379,
+  "column_count": 18,
+  "date_start": "2011-01-01 00:00:00",
+  "date_end": "2012-12-31 23:00:00",
+  "missing_columns": [],
+  "missing_values_by_column": {},
+  "duplicate_rows": 0,
+  "duplicate_timestamps": 0,
+  "is_chronological": true,
+  "expected_hourly_steps": 17544,
+  "missing_timestamp_count": 165,
+  "sample_missing_timestamps": [
+    "2011-01-02 05:00:00",
+    "2011-01-03 02:00:00",
+    "2011-01-03 03:00:00",
+    "2011-01-04 03:00:00",
+    "2011-01-05 03:00:00",
+    "2011-01-06 03:00:00",
+    "2011-01-07 03:00:00",
+    "2011-01-11 03:00:00",
+    "2011-01-11 04:00:00",
+    "2011-01-12 03:00:00",
+    "2011-01-12 04:00:00",
+    "2011-01-14 04:00:00",
+    "2011-01-18 00:00:00",
+    "2011-01-18 01:00:00",
+    "2011-01-18 02:00:00"
+  ],
+  "negative_demand_rows": 0,
+  "count_mismatch_rows": 0,
+  "invalid_categories": {},
+  "target_summary": {
+    "min": 1.0,
+    "q25": 40.0,
+    "median": 142.0,
+    "mean": 189.46308763450142,
+    "q75": 281.0,
+    "max": 977.0,
+    "std": 181.38759909186476
+  },
+  "notes": [
+    "Detected 165 missing hourly timestamps across the span (documented historical gaps; missing rental counts are never fabricated)."
+  ]
+}

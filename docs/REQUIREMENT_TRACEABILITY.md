@@ -9,9 +9,9 @@ Status definitions:
 
 | ID | Category | Requirement | Implementation Plan / Module | Test / Validation Method | Evidence | Status |
 |---|---|---|---|---|---|---|
-| REQ-01 | Data | Acquire UCI Bike Sharing hourly dataset without modifying raw data | `scripts/download_data.py`, `src/mobility_demand/data/loader.py`, `data/raw/` | Schema & hash/row-count check | Pending data ingestion | `NOT_STARTED` |
-| REQ-02 | Data | Validate schema, types, missing values, duplicates, chronological order, timestamp continuity | `scripts/validate_data.py`, `src/mobility_demand/data/validation.py` | Unit tests + `reports/data_validation.json` | Pending implementation | `NOT_STARTED` |
-| REQ-03 | Data | Perform time-series EDA (hourly, weekday/weekend, season, holiday, peaks, autocorrelation) | `scripts/run_eda.py`, `reports/figures/` | Generated plots & summary JSON | Pending implementation | `NOT_STARTED` |
+| REQ-01 | Data | Acquire UCI Bike Sharing hourly dataset without modifying raw data | `scripts/download_data.py`, `src/mobility_demand/data/loader.py`, `data/raw/` | Schema & hash/row-count check | `hour.csv` SHA-256 verified (`17,379` rows) | `VERIFIED` |
+| REQ-02 | Data | Validate schema, types, missing values, duplicates, chronological order, timestamp continuity | `scripts/validate_data.py`, `src/mobility_demand/data/validation.py` | Unit tests + `reports/data_validation.json` | `reports/data_validation.json`, 4 unit tests passed | `VERIFIED` |
+| REQ-03 | Data | Perform time-series EDA (hourly, weekday/weekend, season, holiday, peaks, autocorrelation) | `scripts/run_eda.py`, `reports/figures/` | Generated plots & summary JSON | `reports/eda_summary.json`, 4 EDA PNGs | `VERIFIED` |
 | REQ-04 | Leakage | Reserve final 28 complete days as untouched holdout test period | `src/mobility_demand/forecasting/splits.py` | Chronological split & holdout boundary tests | Pending implementation | `NOT_STARTED` |
 | REQ-05 | Leakage | Rolling daily forecast origin before target day begins; all 24h predicted from single origin | `src/mobility_demand/forecasting/rolling_origin.py` | Adversarial leakage tests (`tests/leakage/`) | Pending implementation | `NOT_STARTED` |
 | REQ-06 | Leakage | Exclude target-day observed weather from primary forecast features | `src/mobility_demand/features/contract.py`, `builder.py` | Leakage test asserting weather columns rejected | Pending implementation | `NOT_STARTED` |

@@ -7,3 +7,10 @@ Concise chronological log of real engineering actions, verification checks, and 
 - Initialized Git repository on `main` and added `origin` -> `https://github.com/rohitam26/applied-ml-engineering.git`.
 - Checked `git ls-remote`: remote currently returns `Repository not found` (logged in `docs/RISK_REGISTER.md` as `RSK-05`; local commits proceed cleanly until remote is created/accessible).
 - Configured Python `3.12.16` via `uv`, `pyproject.toml`, `.gitignore`, `.env.example`, GitHub Actions CI, and assignment audit/architecture documentation.
+- Verified `uv sync --dev`, `ruff`, `pytest` (2 passed), and `shap.TreeExplainer` compatibility.
+
+## 2026-12-05 — Milestone 2: Data Acquisition, Validation & EDA
+- Downloaded official UCI Bike Sharing dataset into `data/raw/` (`hour.csv` SHA-256: `e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f`).
+- Implemented immutable `load_hourly_data` and `validate_hourly_dataframe` (`scripts/validate_data.py`), producing `reports/data_validation.json` and `data/sample/hour_sample.csv`.
+- Verified `17,379` rows, `0` nulls, `0` duplicates, `165` missing hourly grid timestamps (`670` observed rows in final 28 days `2012-12-04`..`2012-12-31`, with Christmas Day `2012-12-25` included).
+- Generated EDA summary (`reports/eda_summary.json`) and 4 diagnostic figures in `reports/figures/` confirming `lag_168h` (`r=0.8762`) > `lag_24h` (`r=0.8192`), sharp working-day commuter peaks (`08:00`, `17:00`, `18:00`), midday non-working peaks (`12:00–14:00`), and +63% YoY growth (`143.8` in 2011 -> `234.7` in 2012).
