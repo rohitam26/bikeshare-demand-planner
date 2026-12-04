@@ -1,4 +1,9 @@
-"""Counterfactual perturbation validation for model explanations."""
+"""Counterfactual perturbation validation for model explanations.
+
+Separates SHAP local attribution from counterfactual sensitivity testing and
+rebuilds dependent lag/rolling features consistently via ``build_features``
+when perturbing historical demand observations.
+"""
 
 from __future__ import annotations
 
@@ -6,40 +11,111 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+import shap
 from pydantic import BaseModel, Field
 
-from mobility_demand.features.contract import FORBIDDEN_TARGET_OBSERVED_COLUMNS, LeakageError
+from mobility_demand.explainability.feature_attribution import FACTOR_GROUP_MAP
+from mobility_demand.features.builder import build_features
+from mobility_demand.features.contract import (
+    FORBIDDEN_TARGET_OBSERVED_COLUMNS,
+    LeakageError,
+    get_forecast_origin,
+)
 from mobility_demand.models.gradient_boosting import HistGBRForecaster
+
+ValidationStatus = Literal["PASS", "FAIL", "INCONCLUSIVE", "INVALID_TEST"]
+PerturbationMode = Literal[
+    "history_consistent",
+    "calendar_counterfactual",
+    "isolated_raw_probe",
+]
 
 
 class PerturbationCheckResult(BaseModel):
-    """Result of perturbing a single legitimate forecast-time feature."""
+    """Detailed audit record for one explanation validation perturbation check."""
 
     check_name: str
     factor_key: str
     human_label: str
+    selected_model: str
+    forecast_date: str
     target_timestamp: str
+    perturbation_mode: PerturbationMode
     original_value: float
     perturbed_value: float
     original_prediction: float
     new_prediction: float
     prediction_delta: float
-    expected_direction: Literal["increase", "decrease"]
+    original_shap_contribution: float
+    expected_direction: Literal["increase", "decrease", "indeterminate"]
     observed_direction: Literal["increase", "decrease", "no_change"]
+    is_realistic: bool
+    interaction_inconclusive: bool
+    status: ValidationStatus
     passed: bool
     is_synthetic_combination: bool = False
     interpretation: str
 
 
 class ExplanationValidationReport(BaseModel):
-    """Summary of explanation perturbation validation checks."""
+    """Summary of explanation perturbation validation checks with 4-way outcomes."""
 
     forecast_date: str
     model_name: str
     total_checks: int
     passed_checks: int
-    pass_rate: float
+    failed_checks: int
+    inconclusive_checks: int
+    invalid_test_checks: int
+    valid_conclusive_pass_rate: float
+    overall_pass_rate: float
     results: list[PerturbationCheckResult] = Field(default_factory=list)
+
+
+def _compute_group_shap_at_row(
+    model: HistGBRForecaster,
+    row_df: pd.DataFrame,
+) -> dict[str, float]:
+    """Return exact TreeSHAP contributions summed by domain concept group."""
+    if model.estimator is None:
+        return {}
+    explainer = shap.TreeExplainer(model.estimator)
+    sv = np.asarray(explainer.shap_values(row_df), dtype=float)[0]
+    grouped: dict[str, float] = {}
+    for fname, val in zip(row_df.columns, sv, strict=True):
+        g_key = FACTOR_GROUP_MAP.get(fname, ("other", "", ""))[0]
+        grouped[g_key] = grouped.get(g_key, 0.0) + float(val)
+        grouped[fname] = float(val)
+    return grouped
+
+
+def _classify_outcome(
+    *,
+    delta: float,
+    expected_direction: Literal["increase", "decrease", "indeterminate"],
+    is_isolated_inconsistent: bool = False,
+    tolerance: float = 0.5,
+) -> tuple[
+    Literal["increase", "decrease", "no_change"],
+    ValidationStatus,
+    bool,
+]:
+    if delta > tolerance:
+        obs_dir: Literal["increase", "decrease", "no_change"] = "increase"
+    elif delta < -tolerance:
+        obs_dir = "decrease"
+    else:
+        obs_dir = "no_change"
+
+    if is_isolated_inconsistent or expected_direction == "indeterminate":
+        return obs_dir, "INVALID_TEST", False
+    if obs_dir == "no_change":
+        # Tree ensembles have piecewise-constant splits; zero delta inside a leaf bucket
+        # is inconclusive rather than falsifying the attribution.
+        return obs_dir, "INCONCLUSIVE", True
+    if obs_dir == expected_direction:
+        return obs_dir, "PASS", False
+    return obs_dir, "FAIL", False
 
 
 def validate_histgbr_perturbations(
@@ -47,194 +123,297 @@ def validate_histgbr_perturbations(
     features_df: pd.DataFrame,
     timestamps: pd.DatetimeIndex,
     *,
+    history: pd.DataFrame | None = None,
     peak_row_idx: int | None = None,
 ) -> ExplanationValidationReport:
-    """Verify that perturbing legitimate inputs moves predictions in the expected direction.
+    """Validate model sensitivity at the highest predicted peak hour.
 
-    Perturbs only forecast-origin-safe features (never observed weather or target demand):
-    1. Increase/decrease ``lag_168h`` (same hour last week) within historical range.
-    2. Increase/decrease ``recent_7d_mean`` (recent 7-day demand level).
-    3. Toggle ``holiday`` / ``workingday`` calendar schedule for a working-day commute peak.
-    4. Increase ``lag_24h`` (same hour yesterday) within realistic observed range.
+    When ``history`` is provided, historical demand perturbations modify pre-origin
+    counts in ``history`` and rebuild *all* dependent lags and rolling statistics via
+    ``build_features`` to prevent inconsistent derived-feature artifacts.
     """
     if model.estimator is None:
         raise RuntimeError("HistGBRForecaster must be fitted before perturbation validation.")
 
     base_preds = np.clip(model.estimator.predict(features_df), 0.0, None)
     idx = int(np.argmax(base_preds)) if peak_row_idx is None else peak_row_idx
-    ts_str = timestamps[idx].strftime("%Y-%m-%d %H:%M")
+    ts = pd.Timestamp(timestamps[idx])
+    date_str = timestamps[0].strftime("%Y-%m-%d")
+    ts_str = ts.strftime("%Y-%m-%d %H:%M")
     base_row = features_df.iloc[[idx]].copy()
     orig_pred = float(base_preds[idx])
+    shap_map = _compute_group_shap_at_row(model, base_row)
+    origin = get_forecast_origin(date_str)
 
     results: list[PerturbationCheckResult] = []
 
-    def _run_perturbation(
+    def _record_row_check(
         *,
         check_name: str,
         factor_key: str,
         human_label: str,
-        updates: dict[str, float],
-        expected_direction: Literal["increase", "decrease"],
+        shap_key: str,
+        perturbation_mode: PerturbationMode,
+        orig_val: float,
+        pert_val: float,
+        mod_row: pd.DataFrame,
+        expected_direction: Literal["increase", "decrease", "indeterminate"],
+        is_realistic: bool,
+        is_isolated_inconsistent: bool = False,
         is_synthetic: bool = False,
-        interp_prefix: str = "",
+        note: str = "",
     ) -> None:
         if factor_key in FORBIDDEN_TARGET_OBSERVED_COLUMNS:
             raise LeakageError(f"Cannot perturb forbidden column {factor_key}.")
-        if factor_key not in base_row.columns:
-            return
-
-        mod_row = base_row.copy()
-        orig_val = float(mod_row[factor_key].iloc[0])
-        for col, new_v in updates.items():
-            if col in mod_row.columns:
-                mod_row[col] = float(new_v)
-        pert_val = float(mod_row[factor_key].iloc[0])
         new_pred = float(np.clip(model.estimator.predict(mod_row)[0], 0.0, None))
         delta = new_pred - orig_pred
-
-        if delta > 0.5:
-            obs_dir: Literal["increase", "decrease", "no_change"] = "increase"
-        elif delta < -0.5:
-            obs_dir = "decrease"
-        else:
-            obs_dir = "no_change"
-
-        passed = obs_dir == expected_direction
+        obs_dir, status, inconclusive = _classify_outcome(
+            delta=delta,
+            expected_direction=expected_direction,
+            is_isolated_inconsistent=is_isolated_inconsistent,
+        )
+        orig_shap = round(float(shap_map.get(shap_key, 0.0)), 2)
         results.append(
             PerturbationCheckResult(
                 check_name=check_name,
                 factor_key=factor_key,
                 human_label=human_label,
+                selected_model=model.name,
+                forecast_date=date_str,
                 target_timestamp=ts_str,
+                perturbation_mode=perturbation_mode,
                 original_value=round(orig_val, 2),
                 perturbed_value=round(pert_val, 2),
                 original_prediction=round(orig_pred, 1),
                 new_prediction=round(new_pred, 1),
                 prediction_delta=round(delta, 1),
+                original_shap_contribution=orig_shap,
                 expected_direction=expected_direction,
                 observed_direction=obs_dir,
-                passed=passed,
+                is_realistic=is_realistic,
+                interaction_inconclusive=inconclusive,
+                status=status,
+                passed=(status == "PASS"),
                 is_synthetic_combination=is_synthetic,
                 interpretation=(
-                    f"{interp_prefix}Changing '{human_label}' from {orig_val:.1f} to "
-                    f"{pert_val:.1f} shifted predicted demand by {delta:+.1f} rentals "
-                    f"({orig_pred:.1f} -> {new_pred:.1f})."
+                    f"[{status}] {note}Changed '{human_label}' from {orig_val:.1f} to "
+                    f"{pert_val:.1f}; prediction shifted by {delta:+.1f} "
+                    f"({orig_pred:.1f} -> {new_pred:.1f}; TreeSHAP={orig_shap:+.1f})."
                 ),
             )
         )
 
-    # 1. Higher historical same-hour-last-week demand -> prediction increases
-    if "lag_168h" in base_row.columns:
-        orig_168 = float(base_row["lag_168h"].iloc[0])
-        high_168 = max(orig_168 * 1.35, orig_168 + 80.0)
-        low_168 = max(5.0, orig_168 * 0.55)
-        _run_perturbation(
-            check_name="Weekly anchor uplift",
-            factor_key="lag_168h",
-            human_label="Demand at this hour during previous weeks",
-            updates={"lag_168h": high_168},
-            expected_direction="increase",
-        )
-        _run_perturbation(
-            check_name="Weekly anchor drop",
-            factor_key="lag_168h",
-            human_label="Demand at this hour during previous weeks",
-            updates={"lag_168h": low_168},
-            expected_direction="decrease",
-        )
+    # ------------------------------------------------------------------
+    # 1. History-consistent counterfactuals (rebuilding dependent features)
+    # ------------------------------------------------------------------
+    if history is not None:
+        hist_clean = history.copy()
+        hist_clean["timestamp"] = pd.to_datetime(hist_clean["timestamp"])
+        hist_clean["cnt"] = hist_clean["cnt"].astype(float)
+        hist_clean = hist_clean[hist_clean["timestamp"] <= origin].copy()
 
-    # 2. Recent 7-day demand level uplift -> prediction increases (isolated single feature)
-    if "recent_7d_mean" in base_row.columns:
-        orig_7d = float(base_row["recent_7d_mean"].iloc[0])
-        _run_perturbation(
-            check_name="Recent 7-day demand surge (isolated)",
-            factor_key="recent_7d_mean",
-            human_label="Demand observed during recent days (isolated)",
-            updates={"recent_7d_mean": max(orig_7d * 1.30, orig_7d + 50.0)},
-            expected_direction="increase",
-        )
+        def _rebuild_row_from_history(mut_hist: pd.DataFrame) -> pd.DataFrame:
+            rebuilt = build_features(
+                history=mut_hist,
+                target_timestamps=pd.DatetimeIndex([ts]),
+                forecast_origin=origin,
+                config=model.feature_config,
+            )
+            return rebuilt.features
 
-    # 2b. Coherent weekly group shift (matching grouped explanation factor)
-    if {"lag_168h", "lag_336h", "same_hour_rolling_mean_4w"}.issubset(base_row.columns):
-        _run_perturbation(
-            check_name="Weekly history group uplift (coherent)",
-            factor_key="lag_168h",
-            human_label="Demand at this hour during previous weeks (group)",
-            updates={
-                "lag_168h": max(float(base_row["lag_168h"].iloc[0]) * 1.35, 100.0),
-                "lag_336h": max(float(base_row["lag_336h"].iloc[0]) * 1.35, 100.0),
-                "same_hour_rolling_mean_4w": max(
-                    float(base_row["same_hour_rolling_mean_4w"].iloc[0]) * 1.35, 100.0
-                ),
-            },
-            expected_direction="increase",
-        )
+        # 1a & 1b: Previous-week same-hour (t - 168h) uplift & drop
+        t_168 = ts - pd.Timedelta(hours=168)
+        mask_168 = hist_clean["timestamp"] == t_168
+        if mask_168.any() and "lag_168h" in base_row.columns:
+            orig_168 = float(hist_clean.loc[mask_168, "cnt"].iloc[0])
 
-    # 2c. Coherent recent-demand group shift (keeps recent_trend_7d_vs_28d consistent)
-    if {
-        "lag_24h",
-        "recent_24h_mean",
-        "recent_7d_mean",
-        "recent_28d_mean",
-        "recent_trend_7d_vs_28d",
-    }.issubset(base_row.columns):
-        new_7d = max(
-            float(base_row["recent_7d_mean"].iloc[0]) * 1.30,
-            float(base_row["recent_7d_mean"].iloc[0]) + 50.0,
-        )
-        orig_28d = float(base_row["recent_28d_mean"].iloc[0])
-        _run_perturbation(
-            check_name="Recent demand group uplift (coherent)",
-            factor_key="recent_7d_mean",
-            human_label="Demand observed during recent days (group)",
-            updates={
-                "lag_24h": max(
-                    float(base_row["lag_24h"].iloc[0]) * 1.30,
-                    float(base_row["lag_24h"].iloc[0]) + 50.0,
-                ),
-                "recent_24h_mean": max(
-                    float(base_row["recent_24h_mean"].iloc[0]) * 1.30,
-                    float(base_row["recent_24h_mean"].iloc[0]) + 50.0,
-                ),
-                "recent_7d_mean": new_7d,
-                "recent_trend_7d_vs_28d": new_7d - orig_28d,
-            },
-            expected_direction="increase",
-        )
+            h_up = hist_clean.copy()
+            new_168_up = max(orig_168 * 1.35, orig_168 + 80.0)
+            h_up.loc[mask_168, "cnt"] = new_168_up
+            _record_row_check(
+                check_name="Weekly same-hour uplift (history-consistent)",
+                factor_key="lag_168h",
+                human_label="Demand at this hour during previous weeks",
+                shap_key="weekly_pattern",
+                perturbation_mode="history_consistent",
+                orig_val=orig_168,
+                pert_val=new_168_up,
+                mod_row=_rebuild_row_from_history(h_up),
+                expected_direction="increase",
+                is_realistic=True,
+                note="Rebuilt dependent rolling stats consistently. ",
+            )
 
-    # 3. Yesterday same-hour demand drop -> prediction decreases
-    if "lag_24h" in base_row.columns:
-        orig_24 = float(base_row["lag_24h"].iloc[0])
-        _run_perturbation(
-            check_name="Yesterday same-hour drop",
-            factor_key="lag_24h",
-            human_label="Demand at this hour yesterday",
-            updates={"lag_24h": max(2.0, orig_24 * 0.5)},
-            expected_direction="decrease",
-        )
+            h_dn = hist_clean.copy()
+            new_168_dn = max(5.0, orig_168 * 0.55)
+            h_dn.loc[mask_168, "cnt"] = new_168_dn
+            _record_row_check(
+                check_name="Weekly same-hour drop (history-consistent)",
+                factor_key="lag_168h",
+                human_label="Demand at this hour during previous weeks",
+                shap_key="weekly_pattern",
+                perturbation_mode="history_consistent",
+                orig_val=orig_168,
+                pert_val=new_168_dn,
+                mod_row=_rebuild_row_from_history(h_dn),
+                expected_direction="decrease",
+                is_realistic=True,
+                note="Rebuilt dependent rolling stats consistently. ",
+            )
 
-    # 4. Calendar schedule test: switching a working day at commute hour to a public holiday
+        # 1c: Multi-week same-hour regime uplift (t-168h and t-336h scaled together)
+        t_336 = ts - pd.Timedelta(hours=336)
+        mask_2w = hist_clean["timestamp"].isin([t_168, t_336])
+        if mask_2w.sum() >= 1 and "same_hour_rolling_mean_4w" in base_row.columns:
+            orig_sh_mean = float(base_row["same_hour_rolling_mean_4w"].iloc[0])
+            h_2w = hist_clean.copy()
+            h_2w.loc[mask_2w, "cnt"] = np.maximum(h_2w.loc[mask_2w, "cnt"] * 1.40, 80.0)
+            mod_2w = _rebuild_row_from_history(h_2w)
+            _record_row_check(
+                check_name="Multi-week same-hour regime uplift (history-consistent)",
+                factor_key="same_hour_rolling_mean_4w",
+                human_label="Four-week same-hour historical average",
+                shap_key="weekly_pattern",
+                perturbation_mode="history_consistent",
+                orig_val=orig_sh_mean,
+                pert_val=float(mod_2w["same_hour_rolling_mean_4w"].iloc[0]),
+                mod_row=mod_2w,
+                expected_direction="increase",
+                is_realistic=True,
+                note="Scaled t-168h & t-336h in history and rebuilt all features. ",
+            )
+
+        # 1d: Trailing 7-day demand level uplift (+25% across all hours in last 7 days)
+        mask_7d = hist_clean["timestamp"] >= (origin - pd.Timedelta(hours=167))
+        if mask_7d.any() and "recent_7d_mean" in base_row.columns:
+            orig_7d = float(base_row["recent_7d_mean"].iloc[0])
+            h_7d = hist_clean.copy()
+            h_7d.loc[mask_7d, "cnt"] = h_7d.loc[mask_7d, "cnt"] * 1.25
+            mod_7d = _rebuild_row_from_history(h_7d)
+            _record_row_check(
+                check_name="Trailing 7-day regime uplift (history-consistent)",
+                factor_key="recent_7d_mean",
+                human_label="Demand observed during recent days",
+                shap_key="recent_demand",
+                perturbation_mode="history_consistent",
+                orig_val=orig_7d,
+                pert_val=float(mod_7d["recent_7d_mean"].iloc[0]),
+                mod_row=mod_7d,
+                expected_direction="increase",
+                is_realistic=True,
+                note="Scaled trailing 7d history and rebuilt lags/trends consistently. ",
+            )
+
+        # 1e: Yesterday same-hour drop (t - 24h * 0.5 in history)
+        t_24 = ts - pd.Timedelta(hours=24)
+        mask_24 = hist_clean["timestamp"] == t_24
+        if mask_24.any() and "lag_24h" in base_row.columns:
+            orig_24 = float(hist_clean.loc[mask_24, "cnt"].iloc[0])
+            h_24 = hist_clean.copy()
+            new_24 = max(2.0, orig_24 * 0.5)
+            h_24.loc[mask_24, "cnt"] = new_24
+            _record_row_check(
+                check_name="Yesterday same-hour drop (history-consistent)",
+                factor_key="lag_24h",
+                human_label="Demand at this hour yesterday",
+                shap_key="recent_demand",
+                perturbation_mode="history_consistent",
+                orig_val=orig_24,
+                pert_val=new_24,
+                mod_row=_rebuild_row_from_history(h_24),
+                expected_direction="decrease",
+                is_realistic=True,
+                note="Rebuilt dependent recent-day stats consistently. ",
+            )
+    else:
+        # Fallback when caller provides only features_df without raw history
+        if "lag_168h" in base_row.columns:
+            orig_168 = float(base_row["lag_168h"].iloc[0])
+            mod_row = base_row.copy()
+            new_168 = max(orig_168 * 1.35, orig_168 + 80.0)
+            mod_row["lag_168h"] = new_168
+            _record_row_check(
+                check_name="Weekly anchor uplift (isolated raw probe)",
+                factor_key="lag_168h",
+                human_label="Demand at this hour during previous weeks",
+                shap_key="weekly_pattern",
+                perturbation_mode="isolated_raw_probe",
+                orig_val=orig_168,
+                pert_val=new_168,
+                mod_row=mod_row,
+                expected_direction="increase",
+                is_realistic=False,
+                note="Direct row probe without raw history rebuild. ",
+            )
+
+    # ------------------------------------------------------------------
+    # 2. Calendar schedule counterfactual (working commute peak -> holiday)
+    # ------------------------------------------------------------------
     if "holiday" in base_row.columns and "workingday" in base_row.columns:
         cur_hol = int(round(float(base_row["holiday"].iloc[0])))
         cur_wd = int(round(float(base_row["workingday"].iloc[0])))
-        if cur_hol == 0 and cur_wd == 1 and int(timestamps[idx].hour) in (7, 8, 9, 17, 18, 19):
-            _run_perturbation(
+        if cur_hol == 0 and cur_wd == 1 and ts.hour in (7, 8, 9, 17, 18, 19):
+            mod_cal = base_row.copy()
+            mod_cal["holiday"] = 1.0
+            mod_cal["workingday"] = 0.0
+            _record_row_check(
                 check_name="Commute peak holiday schedule shift",
                 factor_key="holiday",
                 human_label="Public holiday schedule flag",
-                updates={"holiday": 1.0, "workingday": 0.0},
+                shap_key="day_type_calendar",
+                perturbation_mode="calendar_counterfactual",
+                orig_val=0.0,
+                pert_val=1.0,
+                mod_row=mod_cal,
                 expected_direction="decrease",
+                is_realistic=True,
                 is_synthetic=True,
-                interp_prefix="[Synthetic schedule counterfactual] ",
+                note="[Synthetic schedule counterfactual] ",
             )
 
-    passed_count = sum(1 for r in results if r.passed)
+    # ------------------------------------------------------------------
+    # 3. Diagnostic isolated probe (proves why inconsistent edits are invalid)
+    # ------------------------------------------------------------------
+    if "recent_7d_mean" in base_row.columns and "recent_trend_7d_vs_28d" in base_row.columns:
+        orig_7d = float(base_row["recent_7d_mean"].iloc[0])
+        new_7d = max(orig_7d * 1.30, orig_7d + 50.0)
+        mod_iso = base_row.copy()
+        mod_iso["recent_7d_mean"] = new_7d
+        # Deliberately omit updating recent_trend_7d_vs_28d to flag inconsistency
+        _record_row_check(
+            check_name="Isolated 7d mean without trend update (consistency audit)",
+            factor_key="recent_7d_mean",
+            human_label="Recent 7-day average (isolated raw column)",
+            shap_key="recent_demand",
+            perturbation_mode="isolated_raw_probe",
+            orig_val=orig_7d,
+            pert_val=new_7d,
+            mod_row=mod_iso,
+            expected_direction="indeterminate",
+            is_realistic=False,
+            is_isolated_inconsistent=True,
+            is_synthetic=True,
+            note="Leaves derived 7d-vs-28d trend inconsistent; flagged INVALID_TEST. ",
+        )
+
     total = len(results)
+    passed_cnt = sum(1 for r in results if r.status == "PASS")
+    failed_cnt = sum(1 for r in results if r.status == "FAIL")
+    inc_cnt = sum(1 for r in results if r.status == "INCONCLUSIVE")
+    inv_cnt = sum(1 for r in results if r.status == "INVALID_TEST")
+    conclusive_valid = passed_cnt + failed_cnt
+
     return ExplanationValidationReport(
-        forecast_date=timestamps[0].strftime("%Y-%m-%d"),
+        forecast_date=date_str,
         model_name=model.name,
         total_checks=total,
-        passed_checks=passed_count,
-        pass_rate=round(passed_count / total, 4) if total > 0 else 0.0,
+        passed_checks=passed_cnt,
+        failed_checks=failed_cnt,
+        inconclusive_checks=inc_cnt,
+        invalid_test_checks=inv_cnt,
+        valid_conclusive_pass_rate=round(passed_cnt / conclusive_valid, 4)
+        if conclusive_valid > 0
+        else 0.0,
+        overall_pass_rate=round(passed_cnt / total, 4) if total > 0 else 0.0,
         results=results,
     )

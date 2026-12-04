@@ -81,6 +81,7 @@ def load_explanation_validation_json() -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@st.cache_resource(show_spinner=False)
 def get_day_forecast_package(target_date: str, model_key: str) -> DayForecastPackage:
     """Compute a live, strictly origin-isolated forecast package for ``target_date``."""
     df, _ = load_dataset_and_dates()

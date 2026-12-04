@@ -108,6 +108,7 @@ def create_forecast_package_for_day(
             model,
             forecast.metadata["features"],
             forecast.timestamps,
+            history=history,
         )
 
     actual_hourly: dict[int, float] = {}

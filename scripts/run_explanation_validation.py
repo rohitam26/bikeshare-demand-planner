@@ -28,7 +28,9 @@ def main() -> None:
             hist, origin
         )
         fc = model.predict_day(hist, d, origin)
-        rep = validate_histgbr_perturbations(model, fc.metadata["features"], fc.timestamps)
+        rep = validate_histgbr_perturbations(
+            model, fc.metadata["features"], fc.timestamps, history=hist
+        )
         reports.append(rep.model_dump())
 
     DEFAULT_CONFIG.reports_dir.mkdir(parents=True, exist_ok=True)
@@ -39,7 +41,13 @@ def main() -> None:
     )
     total = sum(r["total_checks"] for r in reports)
     passed = sum(r["passed_checks"] for r in reports)
-    print(f"Explanation validation: {passed}/{total} checks passed across {sample_dates}")
+    failed = sum(r["failed_checks"] for r in reports)
+    inconclusive = sum(r["inconclusive_checks"] for r in reports)
+    invalid = sum(r["invalid_test_checks"] for r in reports)
+    print(
+        f"Explanation validation across {sample_dates}: "
+        f"PASS={passed}, FAIL={failed}, INCONCLUSIVE={inconclusive}, INVALID_TEST={invalid} (total={total})"
+    )
 
 
 if __name__ == "__main__":

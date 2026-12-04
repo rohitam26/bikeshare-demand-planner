@@ -96,10 +96,14 @@ def test_perturbation_validation_passes_for_fitted_histgbr() -> None:
         ml_model,
         ml_fc.metadata["features"],
         ml_fc.timestamps,
+        history=history,
     )
-    assert report.total_checks >= 3
+    assert report.total_checks >= 5
     assert report.passed_checks >= 1
-    assert any(r.factor_key == "lag_168h" and r.passed for r in report.results)
+    assert any(
+        r.perturbation_mode == "history_consistent" and r.status == "PASS" for r in report.results
+    )
+    assert any(r.status == "INVALID_TEST" for r in report.results)
 
 
 def test_holiday_uncertainty_flag_and_recommendation_scope() -> None:

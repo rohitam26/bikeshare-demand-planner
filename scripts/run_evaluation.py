@@ -147,7 +147,9 @@ def main() -> None:
             hist, origin
         )
         fc = ml_model.predict_day(hist, d, origin)
-        rep = validate_histgbr_perturbations(ml_model, fc.metadata["features"], fc.timestamps)
+        rep = validate_histgbr_perturbations(
+            ml_model, fc.metadata["features"], fc.timestamps, history=hist
+        )
         perturbation_reports.append(rep.model_dump())
 
     (DEFAULT_CONFIG.reports_dir / "explanation_validation.json").write_text(

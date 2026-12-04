@@ -1,4 +1,4 @@
-"""Page 3: Explanation & Trust — Attribution, Perturbation Validation, Calibration & Leakage Policy."""
+"""Page 3: Explanation & Trust — Attribution, Counterfactual Validation, Calibration & Policy."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from components.state import (
 )
 from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.explainability import validate_histgbr_perturbations
+from mobility_demand.features.builder import build_features
 from mobility_demand.features.contract import FEATURE_AVAILABILITY_CATALOG
 from mobility_demand.forecasting.prediction_service import build_tuned_histgbr_from_summary
 from mobility_demand.forecasting.splits import get_forecast_origin
@@ -23,8 +24,8 @@ st.set_page_config(page_title="Explanation & Trust | Mobility Demand", layout="w
 
 st.title("Explanation, Validation & Trust Center")
 st.caption(
-    "Inspect model-specific evidence, counterfactual perturbation checks, "
-    "pre-test interval calibration, and forecast-time feature governance."
+    "Distinguishes model-specific attribution, historical comparison, counterfactual sensitivity, "
+    "validated vs. inconclusive claims, and forecast-time governance."
 )
 
 eval_summary = load_evaluation_summary()
@@ -50,7 +51,22 @@ pkg = get_day_forecast_package(inspect_date, inspect_model)
 exp = pkg.explanation
 rel = pkg.reliability
 
-st.subheader(f"1. Selected Model Explanation Evidence — {MODEL_LABELS[inspect_model]}")
+st.subheader(f"1. Model Attribution vs. Historical Comparison — {MODEL_LABELS[inspect_model]}")
+c_attr, c_hist = st.columns(2)
+with c_attr:
+    st.info(
+        "**Model Attribution (What the model weighted):** "
+        f"Quantifies how the selected `{exp.selected_model}` model shifted its forecast "
+        "relative to its internal baseline. Attribution is statistical, not causal."
+    )
+with c_hist:
+    st.info(
+        "**Historical Comparison (Operational benchmark):** "
+        f"Predicted daily total (`{exp.predicted_daily_total:,.0f}`) vs. comparable 56-day "
+        f"pre-origin day-type average (`{exp.comparable_reference_total:,.0f}`, "
+        f"delta `{exp.difference_from_reference:+,.0f}`)."
+    )
+
 st.write(exp.daily_summary_text)
 
 ev_col1, ev_col2 = st.columns(2)
@@ -92,7 +108,13 @@ with ev_col2:
 st.caption(exp.non_causal_disclaimer)
 
 st.markdown("---")
-st.subheader("2. Counterfactual Perturbation Validation")
+st.subheader("2. Counterfactual Sensitivity & Claim Validation")
+st.caption(
+    "History-consistent checks modify pre-origin demand and rebuild all dependent lags and "
+    "rolling features via `build_features`. Isolated probes that leave derived features "
+    "inconsistent are explicitly classified as INVALID_TEST; zero tree-plateau shifts are INCONCLUSIVE."
+)
+
 if persisted and "reports" in persisted:
     rows = []
     for rep in persisted["reports"]:
@@ -100,36 +122,38 @@ if persisted and "reports" in persisted:
             rows.append(
                 {
                     "Date": rep["forecast_date"],
+                    "Timestamp": item.get("target_timestamp", ""),
                     "Check": item["check_name"],
-                    "Factor Changed": item["human_label"],
-                    "Original": item["original_value"],
-                    "Perturbed": item["perturbed_value"],
+                    "Mode": item.get("perturbation_mode", ""),
+                    "Orig Val": item["original_value"],
+                    "Pert Val": item["perturbed_value"],
                     "Orig Pred": item["original_prediction"],
                     "New Pred": item["new_prediction"],
                     "Delta": item["prediction_delta"],
+                    "SHAP": item.get("original_shap_contribution", 0.0),
                     "Expected": item["expected_direction"],
                     "Observed": item["observed_direction"],
-                    "Result": "PASS" if item["passed"] else "FAIL",
-                    "Synthetic": item.get("is_synthetic_combination", False),
+                    "Status": item.get("status", "PASS" if item["passed"] else "FAIL"),
                 }
             )
     if rows:
         df_rows = pd.DataFrame(rows)
-        pass_cnt = int((df_rows["Result"] == "PASS").sum())
-        st.metric(
-            "Persisted Perturbation Suite (4 Representative Test Days)",
-            f"{pass_cnt} / {len(df_rows)} checks passed",
-        )
+        s_counts = df_rows["Status"].value_counts().to_dict()
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Validated (PASS)", int(s_counts.get("PASS", 0)))
+        k2.metric("Contradicted (FAIL)", int(s_counts.get("FAIL", 0)))
+        k3.metric("Inconclusive (Plateau)", int(s_counts.get("INCONCLUSIVE", 0)))
+        k4.metric("Invalid Isolated Probes", int(s_counts.get("INVALID_TEST", 0)))
         st.dataframe(df_rows, width="stretch", hide_index=True)
 
 shift_pct = st.slider(
-    "Live Perturbation Test: Shift Previous-Week Same-Hour Demand (%)",
+    "Live History-Consistent Perturbation: Shift Previous-Week Same-Hour Demand (%)",
     min_value=-50,
     max_value=50,
     value=25,
     step=5,
 )
-with st.spinner("Running live perturbation check..."):
+with st.spinner("Rebuilding history-consistent features and running live perturbation checks..."):
     origin = get_forecast_origin(inspect_date)
     work = full_df.copy()
     work["timestamp"] = pd.to_datetime(work["timestamp"])
@@ -140,33 +164,48 @@ with st.spinner("Running live perturbation check..."):
     ml_fc = ml_model.predict_day(history, inspect_date, origin)
     features_df = ml_fc.metadata["features"].copy()
     peak_idx = int(np.argmax(ml_fc.predictions))
+    peak_ts = pd.Timestamp(ml_fc.timestamps[peak_idx])
     orig_pred = float(ml_fc.predictions[peak_idx])
-    if "lag_168h" in features_df.columns:
-        orig_val = float(features_df.loc[peak_idx, "lag_168h"])
+
+    t_168 = peak_ts - pd.Timedelta(hours=168)
+    mask_168 = history["timestamp"] == t_168
+    if mask_168.any():
+        orig_val = float(history.loc[mask_168, "cnt"].iloc[0])
         new_val = max(1.0, orig_val * (1.0 + shift_pct / 100.0))
-        mod_df = features_df.iloc[[peak_idx]].copy()
-        mod_df["lag_168h"] = new_val
-        new_pred = float(np.clip(ml_model.estimator.predict(mod_df)[0], 0.0, None))
+        pert_hist = history.copy()
+        pert_hist["cnt"] = pert_hist["cnt"].astype(float)
+        pert_hist.loc[mask_168, "cnt"] = new_val
+        rebuilt = build_features(
+            history=pert_hist,
+            target_timestamps=pd.DatetimeIndex([peak_ts]),
+            forecast_origin=origin,
+            config=ml_model.feature_config,
+        )
+        new_pred = float(np.clip(ml_model.estimator.predict(rebuilt.features)[0], 0.0, None))
         c1, c2, c3 = st.columns(3)
         c1.metric(
-            f"Peak Hour ({int(ml_fc.timestamps[peak_idx].hour):02d}:00) Previous-Week Demand",
+            f"Peak Hour ({peak_ts.hour:02d}:00) Previous-Week Demand",
             f"{new_val:.1f}",
             delta=f"{new_val - orig_val:+.1f} ({shift_pct:+d}%)",
         )
         c2.metric("Original Prediction", f"{orig_pred:.1f}")
         c3.metric("Perturbed Prediction", f"{new_pred:.1f}", delta=f"{new_pred - orig_pred:+.1f}")
 
-    live_rep = validate_histgbr_perturbations(ml_model, features_df, ml_fc.timestamps)
+    live_rep = validate_histgbr_perturbations(
+        ml_model, features_df, ml_fc.timestamps, history=history
+    )
     st.dataframe(
         pd.DataFrame([r.model_dump() for r in live_rep.results])[
             [
                 "check_name",
+                "perturbation_mode",
                 "original_value",
                 "perturbed_value",
                 "original_prediction",
                 "new_prediction",
                 "prediction_delta",
-                "passed",
+                "original_shap_contribution",
+                "status",
                 "interpretation",
             ]
         ],

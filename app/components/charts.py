@@ -124,6 +124,10 @@ def build_model_comparison_bar(comp_df: pd.DataFrame) -> go.Figure:
 def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
     """Plot 28-day CPU wall runtime against test MAE to illustrate operational trade-offs."""
     colors = ["#1d4ed8" if bool(sel) else "#64748b" for sel in comp_df["selected_for_app"]]
+    text_positions = [
+        "middle right" if float(rt) < 40.0 else "top center"
+        for rt in comp_df["total_evaluation_runtime_sec"]
+    ]
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
@@ -131,7 +135,7 @@ def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
             y=comp_df["mae"],
             mode="markers+text",
             text=comp_df["model_name"],
-            textposition="top center",
+            textposition=text_positions,
             marker={
                 "size": 16,
                 "color": colors,
@@ -154,6 +158,8 @@ def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
         title="Operational Trade-Off: 28-Day CPU Runtime vs. Forecast MAE",
         xaxis_title="Total 28-Day Rolling Evaluation Runtime (Seconds)",
         yaxis_title="28-Day Test MAE (Rentals / Hour)",
+        xaxis={"range": [-90, 640]},
+        yaxis={"range": [35, 73]},
         template="plotly_white",
         height=380,
         margin={"l": 45, "r": 25, "t": 65, "b": 45},
