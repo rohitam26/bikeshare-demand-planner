@@ -20,3 +20,10 @@ Concise chronological log of real engineering actions, verification checks, and 
 - Implemented `assert_forecast_origin_integrity`, `build_known_calendar_frame`, `build_features`, and `build_training_dataset` in `src/mobility_demand/features/`, excluding observed weather (`temp`, `atemp`, `hum`, `windspeed`, `weathersit`) and enforcing lags `>= 24h`.
 - Verified UCI DC holiday schedule against `hour.csv` with 0 discrepancies.
 - Added `docs/leakage_prevention.md`, `tests/unit/test_features.py`, and `tests/leakage/test_leakage_prevention.py` (15 tests passing).
+
+## 2026-12-05 — Milestone 4: Forecasting Models (Models A, B, C)
+- Implemented standardized `BaseForecaster` and `ForecastOutput` interface (`src/mobility_demand/models/base.py`).
+- Implemented Model A `SeasonalNaiveBaseline` (`t - 168h` with timestamp-indexed fallback and reference metadata).
+- Implemented Model B `HistGBRForecaster` (`HistGradientBoostingRegressor` with configurable history window, lags, and training-only background sample).
+- Benchmarked 3 classical `statsmodels` formulations on 7 pre-test validation days: `Pure SARIMA(1,0,1)(1,1,1,24)` (`MAE=72.13, 104.52s`), `Harmonic ARIMAX(2,0,1)` (`MAE=62.49, 44.81s`), and `MSTL(24,168)+ARIMA(2,0,1)` (`MAE=56.48, 16.52s`), selecting `ClassicalMSTLArimaForecaster` (`TD-04`).
+- Added `tests/unit/test_models.py` (19 tests passing, Ruff clean).

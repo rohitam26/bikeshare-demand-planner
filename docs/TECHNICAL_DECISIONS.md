@@ -30,3 +30,17 @@ This document records significant engineering and modeling decisions, alternativ
 - **Evidence:** Assignment Part 3 & Part 10 requirements.
 - **Trade-offs:** Template-based prose is less varied than free-form LLM text, in exchange for exact numeric reconciliation and zero hallucination risk.
 - **Consequences:** Fast offline execution and 100% deterministic explanation verification.
+
+## TD-04: Classical Time-Series Benchmark (`MSTL(24, 168) + ARIMA(2,0,1)`)
+
+- **Decision:** Implement **MSTL(24, 168) + ARIMA(2,0,1)** (`ClassicalMSTLArimaForecaster`) as Model C instead of single-period `SARIMA(1,0,1)(1,1,1,24)` or high-dimensional `ARIMAX` with Fourier exogenous terms.
+- **Alternatives considered:**
+  1. Pure daily `SARIMAX(1,0,1)(1,1,1,24)` on 28 days.
+  2. `ARIMAX(2,0,1)` with daily/weekly Fourier harmonics + working-day interaction terms on 56 days.
+- **Reason for choice:** Hourly bike demand exhibits both 24-hour (`r = 0.8192`) and 168-hour (`r = 0.8762`) seasonalities. Single-period `SARIMA(..., 24)` cannot model weekly regime differences (`weekday` vs `weekend`), converges slowly with numerical warnings, and is expensive across 28 rolling refits. `MSTL(24, 168) + ARIMA(2,0,1)` cleanly decomposes both daily and weekly seasonalities and models deseasonalized residuals with ARIMA.
+- **Evidence (7-day pre-test validation benchmark):**
+  - `Pure SARIMA(1,0,1)(1,1,1,24)`: MAE `72.13`, RMSE `106.33`, runtime `104.52s` (~420s projected for 28 days)
+  - `Dynamic Harmonic ARIMAX(2,0,1)`: MAE `62.49`, RMSE `86.61`, runtime `44.81s` (~180s projected for 28 days)
+  - `MSTL(24, 168) + ARIMA(2,0,1)`: MAE `56.48`, RMSE `76.10`, runtime `16.52s` (~66s projected for 28 days)
+- **Trade-offs:** Univariate `MSTL + ARIMA` does not explicitly model public holidays (`holiday == 1`) separately from weekly periodicity.
+- **Consequences:** Delivers a genuine, fast classical benchmark well within the 10-minute CPU budget while accurately capturing dual daily/weekly seasonality.
