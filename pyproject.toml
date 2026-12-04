@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mobility-demand"
+version = "0.1.0"
+description = "Explainable Time-Series Forecasting for Bike-Share Operations (Mobility Demand Modeling System)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "joblib>=1.4.2",
+    "matplotlib>=3.9.2",
+    "numpy>=2.0.2",
+    "pandas>=2.2.3",
+    "plotly>=5.24.1",
+    "pydantic>=2.9.2",
+    "scikit-learn>=1.5.2",
+    "shap>=0.46.0",
+    "statsmodels>=0.14.4",
+    "streamlit>=1.40.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.3",
+    "ruff>=0.7.4",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mobility_demand"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "app", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
