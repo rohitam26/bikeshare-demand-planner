@@ -13,19 +13,24 @@ from components.state import (
     load_dataset_and_dates,
     load_model_comparison_df,
 )
+from components.theme import (
+    apply_dashboard_theme,
+    render_page_header,
+    render_reliability_banner,
+)
 from mobility_demand.features.calendar import KNOWN_US_HOLIDAYS_2011_2012
 from mobility_demand.forecasting.prediction_service import compute_peak_table_rows
 
 st.set_page_config(
-    page_title="Mobility Demand Modeling System",
+    page_title="Forecast Explorer | Mobility Demand",
     page_icon="🚲",
     layout="wide",
 )
+apply_dashboard_theme()
 
-st.title("Mobility Demand Modeling System — Forecast Explorer")
-st.caption(
-    "Explainable 24-hour-ahead bike-share demand planning | "
-    "Single forecast origin prior to target day | No target-day weather leakage"
+render_page_header(
+    "Forecast Explorer",
+    "Explainable 24-hour-ahead bike-share demand planning | Single (D - 1) 23:00 forecast origin | Zero target-day weather leakage",
 )
 
 try:
@@ -46,7 +51,7 @@ selectable_dates = [*test_dates, FUTURE_DEMO_DATE]
 def _format_date_option(date_str: str) -> str:
     day_name = pd.Timestamp(date_str).strftime("%a")
     if date_str == FUTURE_DEMO_DATE:
-        return f"{date_str} ({day_name}) — Future Date (No Actuals)"
+        return f"{date_str} ({day_name}) — Future (No Actuals)"
     if date_str in KNOWN_US_HOLIDAYS_2011_2012:
         return f"{date_str} ({day_name}) — Public Holiday"
     return f"{date_str} ({day_name})"
@@ -69,8 +74,8 @@ with st.sidebar:
     )
     st.markdown("---")
     st.markdown(
-        "**Forecast Contract:** Every hourly prediction for the selected date is computed "
-        "strictly from information available at `23:00` on the preceding evening."
+        "**Forecast Contract:** All 24 hourly forecasts for the target date are generated "
+        "strictly from observations available at `23:00` on the preceding evening."
     )
 
 with st.spinner("Generating forecast and model-faithful explanations..."):
@@ -80,12 +85,7 @@ exp = pkg.explanation
 rel = pkg.reliability
 rec = pkg.recommendation
 
-if rel.reliability_level == "High Uncertainty":
-    st.warning(f"**{rel.reliability_level}** — {rel.operator_message}")
-elif rel.reliability_level == "Elevated Uncertainty":
-    st.info(f"**{rel.reliability_level}** — {rel.operator_message}")
-else:
-    st.success(f"**{rel.reliability_level}** — {rel.operator_message}")
+render_reliability_banner(rel.reliability_level, rel.operator_message)
 
 model_mae_str = "N/A"
 model_rmse_str = "N/A"
@@ -100,42 +100,50 @@ top_peak = exp.peak_hours[0] if exp.peak_hours else None
 top_peak_label = f"{top_peak.hour:02d}:00–{(top_peak.hour + 1) % 24:02d}:00" if top_peak else "N/A"
 top_peak_val = f"~{top_peak.predicted_demand:,.0f} rentals" if top_peak else ""
 
-col1, col2, col3, col4, col5 = st.columns(5)
-col1.metric(
+# Responsive 3 + 2 metric rows prevent truncation across desktop, tablet, and narrow mobile widths
+row1_c1, row1_c2, row1_c3 = st.columns(3)
+row1_c1.metric(
     "Predicted Daily Rentals",
     f"{exp.predicted_daily_total:,.0f}",
     delta=f"{exp.difference_from_reference:+,.0f} vs. typical ({exp.comparable_reference_total:,.0f})",
 )
-col2.metric(
+row1_c2.metric(
     "Expected Peak Hour",
     top_peak_label,
     delta=top_peak_val,
 )
-col3.metric(
-    "Observed Actual Total (Eval)",
+row1_c3.metric(
+    "Observed Actual Total",
     f"{actual_total:,.0f}" if actual_total is not None else "Future / Unavailable",
-    help=f"{len(pkg.actual_hourly)}/24 observed hours recorded in dataset for evaluation.",
+    help=f"Evaluation actuals ({len(pkg.actual_hourly)}/24 observed dataset hours), unavailable at forecast origin.",
 )
-col4.metric(
-    "28-Day Test MAE (Selected)",
-    f"{model_mae_str} / hr",
-)
-col5.metric(
-    "28-Day Test RMSE (Selected)",
-    f"{model_rmse_str} / hr",
+
+row2_c1, row2_c2, row2_c3 = st.columns(3)
+row2_c1.metric("Holdout Test MAE (Model)", f"{model_mae_str} / hr")
+row2_c2.metric("Holdout Test RMSE (Model)", f"{model_rmse_str} / hr")
+row2_c3.metric(
+    "80% Pre-Test Coverage",
+    f"{rel.calibration_empirical_coverage_80:.1%}",
+    help="In-calibration pre-test 80% empirical coverage; out-of-sample 28d test coverage is 86.4%.",
 )
 
 st.plotly_chart(build_24h_forecast_chart(pkg), width="stretch")
 
-left_col, right_col = st.columns([1.25, 1.0])
+left_col, right_col = st.columns([1.15, 1.0])
 
 with left_col:
     st.subheader("Daily Demand Explanation")
-    st.write(exp.daily_summary_text)
+    with st.container(border=True):
+        st.markdown(exp.daily_summary_text)
 
     st.subheader("Top 3 Peak-Hour Explanations")
     for rank, peak in enumerate(exp.peak_hours, start=1):
-        st.markdown(f"**#{rank} — {peak.summary_text}**")
+        with st.container(border=True):
+            st.markdown(
+                f"**Peak #{rank} — {peak.hour:02d}:00–{(peak.hour + 1) % 24:02d}:00 "
+                f"({peak.predicted_demand:,.0f} predicted rentals)**"
+            )
+            st.markdown(peak.summary_text)
 
 with right_col:
     st.subheader("Top 3 Predicted Peak Hours")
@@ -145,13 +153,24 @@ with right_col:
         pkg.forecast.timestamps,
         comparable_ref=comparable_ref_map,
     )
-    st.dataframe(pd.DataFrame(peak_rows), width="stretch", hide_index=True)
+    st.dataframe(
+        pd.DataFrame(peak_rows),
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Rank": st.column_config.NumberColumn("Rank", format="%d"),
+            "Predicted Rentals": st.column_config.NumberColumn("Predicted", format="%.1f"),
+            "Comparable Reference": st.column_config.NumberColumn("Typical Ref", format="%.1f"),
+            "Delta vs. Reference": st.column_config.NumberColumn("Delta", format="%+.1f"),
+        },
+    )
 
     st.subheader("Operational Recommendations")
-    st.markdown(f"**Preparation Windows:** {', '.join(rec.preparation_windows)}")
-    st.markdown(f"**Redistribution Windows:** {', '.join(rec.redistribution_windows)}")
-    for item in rec.action_items:
-        st.markdown(f"- {item}")
+    with st.container(border=True):
+        st.markdown(f"**Preparation Windows:** {', '.join(rec.preparation_windows)}")
+        st.markdown(f"**Redistribution Windows:** {', '.join(rec.redistribution_windows)}")
+        for item in rec.action_items:
+            st.markdown(f"- {item}")
     st.caption(rec.scope_limitation)
 
 with st.expander("Engineering & Attribution Details (Technical View)"):
@@ -179,4 +198,13 @@ with st.expander("Engineering & Attribution Details (Technical View)"):
             ],
             width="stretch",
             hide_index=True,
+            column_config={
+                "human_label": "Driver Group",
+                "direction": "Direction",
+                "contribution_estimate": st.column_config.NumberColumn(
+                    "Contribution", format="%+.1f"
+                ),
+                "evidence_method": "Method",
+                "forecast_time_availability": "Availability",
+            },
         )

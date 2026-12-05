@@ -20,9 +20,9 @@ from mobility_demand.forecasting.splits import split_final_test_days
 from mobility_demand.uncertainty import ResidualCalibrator
 
 MODEL_LABELS: dict[str, str] = {
-    "hist_gradient_boosting": "Gradient Boosting Forecaster (Selected Best Model)",
-    "seasonal_naive_weekly": "Same-Hour Last Week Baseline",
-    "classical_mstl_arima": "Classical Multi-Seasonal Benchmark (MSTL + ARIMA)",
+    "hist_gradient_boosting": "HistGBR (Selected Best Model)",
+    "seasonal_naive_weekly": "Seasonal Naive Baseline (t-168h)",
+    "classical_mstl_arima": "MSTL + ARIMA (Classical Benchmark)",
 }
 
 
