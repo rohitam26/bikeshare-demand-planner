@@ -1,11 +1,18 @@
-"""Restrained, high-contrast Plotly visualizations for the operations dashboard."""
+"""Restrained, high-contrast Plotly visualizations driven by shared design tokens."""
 
 from __future__ import annotations
 
 import pandas as pd
 import plotly.graph_objects as go
 
+from components.theme import CHART_LAYOUT_DEFAULTS, DESIGN_TOKENS
 from mobility_demand.forecasting.prediction_service import DayForecastPackage
+
+DISPLAY_MODEL_NAMES: dict[str, str] = {
+    "hist_gradient_boosting": "HistGBR (TUNE-C4)",
+    "seasonal_naive_weekly": "Seasonal Naive (t-168h)",
+    "classical_mstl_arima": "MSTL + ARIMA",
+}
 
 
 def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
@@ -23,10 +30,10 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
             x=hour_labels + hour_labels[::-1],
             y=upper + lower[::-1],
             fill="toself",
-            fillcolor="rgba(37, 99, 235, 0.14)",
+            fillcolor="rgba(29, 78, 216, 0.13)",
             line={"color": "rgba(255,255,255,0)"},
             hoverinfo="skip",
-            name="Pre-Test Calibrated 80% Interval",
+            name="80% Pre-Test Uncertainty Band",
         )
     )
 
@@ -35,9 +42,9 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
             x=hour_labels,
             y=preds,
             mode="lines+markers",
-            name="Predicted Hourly Rentals",
-            line={"color": "#1d4ed8", "width": 3},
-            marker={"size": 7},
+            name="Predicted Rentals",
+            line={"color": DESIGN_TOKENS["primary"], "width": 3},
+            marker={"size": 6.5},
             hovertemplate="Hour %{x}<br>Predicted: %{y:.0f} rentals<extra></extra>",
         )
     )
@@ -50,80 +57,107 @@ def build_24h_forecast_chart(pkg: DayForecastPackage) -> go.Figure:
                 x=actual_x,
                 y=actual_y,
                 mode="lines+markers",
-                name="Observed Actuals (Evaluation Only)",
-                line={"color": "#0f766e", "width": 2.2, "dash": "dot"},
+                name="Observed Actuals (Eval)",
+                line={"color": DESIGN_TOKENS["accent_teal"], "width": 2.2, "dash": "dot"},
                 marker={"size": 6, "symbol": "diamond"},
                 hovertemplate="Hour %{x}<br>Observed: %{y:.0f} rentals<extra></extra>",
             )
         )
 
-    for peak in pkg.explanation.peak_hours:
+    # Stagger adjacent peak annotations so consecutive peaks (e.g. 17:00 and 18:00) do not overlap
+    sorted_peaks = sorted(pkg.explanation.peak_hours, key=lambda p: p.hour)
+    prev_hr: int | None = None
+    for rank_idx, peak in enumerate(sorted_peaks):
         hr_str = f"{peak.hour:02d}:00"
+        is_adjacent = prev_hr is not None and abs(peak.hour - prev_hr) <= 2
+        ay_val = -52 if is_adjacent and rank_idx % 2 == 1 else -28
+        ax_val = 22 if is_adjacent else 0
         fig.add_annotation(
             x=hr_str,
             y=peak.predicted_demand,
             text=f"Peak {hr_str}",
             showarrow=True,
             arrowhead=2,
-            ay=-28,
-            font={"size": 11, "color": "#1e3a8a"},
-            bgcolor="rgba(239, 246, 255, 0.9)",
+            ax=ax_val,
+            ay=ay_val,
+            font={"size": 11, "color": DESIGN_TOKENS["primary_dark"]},
+            bgcolor="rgba(239, 246, 255, 0.94)",
+            bordercolor=DESIGN_TOKENS["border"],
+            borderwidth=1,
         )
+        prev_hr = peak.hour
 
     fig.update_layout(
-        title=(
-            f"24-Hour Demand Forecast — {pkg.explanation.forecast_date} "
-            f"(Origin: {pkg.explanation.forecast_origin})"
-        ),
-        xaxis_title="Hour of Target Day",
+        **CHART_LAYOUT_DEFAULTS,
+        title={
+            "text": (
+                f"24-Hour Demand Profile — {pkg.explanation.forecast_date} "
+                f"(Origin: {pkg.explanation.forecast_origin})"
+            ),
+            "x": 0.0,
+        },
+        xaxis_title="Target Day Hour",
         yaxis_title="Hourly Bike Rentals",
         hovermode="x unified",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
-        margin={"l": 45, "r": 25, "t": 75, "b": 45},
-        height=430,
-        template="plotly_white",
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.03,
+            "xanchor": "left",
+            "x": 0.0,
+        },
+        margin={"l": 48, "r": 24, "t": 84, "b": 48},
+        height=440,
     )
     return fig
 
 
 def build_model_comparison_bar(comp_df: pd.DataFrame) -> go.Figure:
     """Create a grouped bar chart comparing test MAE and RMSE across models."""
+    labels = [DISPLAY_MODEL_NAMES.get(str(m), str(m)) for m in comp_df["model_name"]]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
-            x=comp_df["model_name"],
+            x=labels,
             y=comp_df["mae"],
-            name="MAE (Hourly Rentals)",
-            marker_color="#1d4ed8",
+            name="MAE (Rentals/Hr)",
+            marker_color=DESIGN_TOKENS["primary"],
             text=comp_df["mae"].round(2),
             textposition="outside",
         )
     )
     fig.add_trace(
         go.Bar(
-            x=comp_df["model_name"],
+            x=labels,
             y=comp_df["rmse"],
-            name="RMSE (Hourly Rentals)",
-            marker_color="#64748b",
+            name="RMSE (Rentals/Hr)",
+            marker_color=DESIGN_TOKENS["neutral"],
             text=comp_df["rmse"].round(2),
             textposition="outside",
         )
     )
+    max_val = float(max(comp_df["rmse"].max(), comp_df["mae"].max()))
     fig.update_layout(
-        title="28-Day Rolling Evaluation: Accuracy Comparison (Lower Is Better)",
+        **CHART_LAYOUT_DEFAULTS,
+        title={"text": "28-Day Holdout Error Comparison (Lower Is Better)", "x": 0.0},
         barmode="group",
         xaxis_title="Forecasting Approach",
         yaxis_title="Error (Rentals / Hour)",
-        template="plotly_white",
-        height=380,
-        margin={"l": 45, "r": 25, "t": 65, "b": 45},
+        yaxis_range=[0, max_val * 1.18],
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0.0},
+        height=390,
+        margin={"l": 48, "r": 20, "t": 78, "b": 48},
     )
     return fig
 
 
 def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
     """Plot 28-day CPU wall runtime against test MAE to illustrate operational trade-offs."""
-    colors = ["#1d4ed8" if bool(sel) else "#64748b" for sel in comp_df["selected_for_app"]]
+    labels = [DISPLAY_MODEL_NAMES.get(str(m), str(m)) for m in comp_df["model_name"]]
+    colors = [
+        DESIGN_TOKENS["primary"] if bool(sel) else DESIGN_TOKENS["neutral"]
+        for sel in comp_df["selected_for_app"]
+    ]
     text_positions = [
         "middle right" if float(rt) < 40.0 else "top center"
         for rt in comp_df["total_evaluation_runtime_sec"]
@@ -134,12 +168,12 @@ def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
             x=comp_df["total_evaluation_runtime_sec"],
             y=comp_df["mae"],
             mode="markers+text",
-            text=comp_df["model_name"],
+            text=labels,
             textposition=text_positions,
             marker={
-                "size": 16,
+                "size": 15,
                 "color": colors,
-                "line": {"width": 1.5, "color": "#0f172a"},
+                "line": {"width": 1.5, "color": DESIGN_TOKENS["text"]},
             },
             hovertemplate=(
                 "<b>%{text}</b><br>28-Day Runtime: %{x:.2f}s<br>"
@@ -150,18 +184,18 @@ def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
     fig.add_vline(
         x=600,
         line_dash="dash",
-        line_color="#dc2626",
+        line_color=DESIGN_TOKENS["error"],
         annotation_text="10-min CPU Budget (600s)",
         annotation_position="top left",
     )
     fig.update_layout(
-        title="Operational Trade-Off: 28-Day CPU Runtime vs. Forecast MAE",
-        xaxis_title="Total 28-Day Rolling Evaluation Runtime (Seconds)",
+        **CHART_LAYOUT_DEFAULTS,
+        title={"text": "Operational Trade-Off: 28-Day CPU Runtime vs. Test MAE", "x": 0.0},
+        xaxis_title="28-Day Rolling Evaluation Runtime (Seconds)",
         yaxis_title="28-Day Test MAE (Rentals / Hour)",
-        xaxis={"range": [-90, 640]},
-        yaxis={"range": [35, 73]},
-        template="plotly_white",
-        height=380,
-        margin={"l": 45, "r": 25, "t": 65, "b": 45},
+        xaxis_range=[-40, 640],
+        yaxis_range=[35, 74],
+        height=390,
+        margin={"l": 48, "r": 20, "t": 78, "b": 48},
     )
     return fig
