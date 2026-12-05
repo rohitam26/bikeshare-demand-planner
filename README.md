@@ -82,6 +82,11 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for detailed module boundarie
 - **Holiday Gain:** Tuned `HistGBR` cuts Christmas Day (`2012-12-25`) hourly MAE by **82.1%** (`35.34` vs `197.35` baseline) by modeling known-ahead `holiday` and `workingday` indicators.
 - See [`docs/EVALUATION.md`](docs/EVALUATION.md) and [`experiments/EXPERIMENT_LOG.md`](experiments/EXPERIMENT_LOG.md) for full segmented analysis.
 
+### Advanced Data-Centric ML Experiments & Production Readiness Audit
+- Evaluated `8` pre-test controlled hypotheses across Fold 1 (`2012-10-09..2012-11-05`) and Fold 2 (`2012-11-06..2012-12-03`) covering explicit calendar interactions, origin-lagged weather (`EXP-33-HISTWX`), Stage-2 Ridge residual correction, `2x` peak weighting, `q=0.60` quantile loss, and equal/simplex-optimized multi-model blends (`reports/advanced_experiments/`).
+- **Outcome:** Retained `HistGBR (TUNE-C4)` unchanged as the production model; rejected blends (`Fold 2 MAE 57.65–63.61`), residual correction (`56.86`), and peak weighting/quantile loss (`56.55–59.39`), and declined promoting `EXP-33-HISTWX` (`MAE 55.12`) because Fold 2 RMSE (`89.97` vs `89.85`) and Peak MAE (`114.77` vs `114.86`) did not justify `+70%` runtime or weather-sensor coupling. See [`docs/ADVANCED_MODEL_IMPROVEMENTS.md`](docs/ADVANCED_MODEL_IMPROVEMENTS.md).
+- **ML Engineering Audit:** Added data quality/outlier verification ([`docs/DATA_QUALITY_AUDIT.md`](docs/DATA_QUALITY_AUDIT.md)), overfitting & segmented residual diagnostics ([`docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md`](docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md)), reproducibility spec ([`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)), drift monitoring ([`docs/DRIFT_MONITORING.md`](docs/DRIFT_MONITORING.md)), operational/privacy readiness ([`docs/OPERATIONAL_READINESS.md`](docs/OPERATIONAL_READINESS.md)), and the 20-item readiness checklist ([`docs/ADDITIONAL_ML_CHECKLIST.md`](docs/ADDITIONAL_ML_CHECKLIST.md)).
+
 ---
 
 ## 6. Explainability, Uncertainty & Perturbation Validation
