@@ -5,19 +5,24 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from components.charts import build_model_comparison_bar, build_runtime_vs_accuracy_chart
+from components.charts import (
+    DISPLAY_MODEL_NAMES,
+    build_model_comparison_bar,
+    build_runtime_vs_accuracy_chart,
+)
 from components.state import (
     load_evaluation_summary,
     load_model_comparison_df,
     load_tuning_experiments_df,
 )
+from components.theme import apply_dashboard_theme, render_page_header
 
 st.set_page_config(page_title="Model Laboratory | Mobility Demand", layout="wide")
+apply_dashboard_theme()
 
-st.title("Model Laboratory & Benchmarking")
-st.caption(
-    "All three approaches evaluated on identical untouched 28-day rolling test timestamps. "
-    "Tuning was conducted strictly on pre-test validation data."
+render_page_header(
+    "Model Laboratory & Benchmarking",
+    "Untouched 28-day daily-refit holdout results separated clearly from pre-test validation tuning.",
 )
 
 comp_df = load_model_comparison_df()
@@ -28,9 +33,39 @@ if comp_df.empty:
     st.warning("Model comparison artifacts not found. Run `scripts/run_evaluation.py` first.")
     st.stop()
 
-st.subheader("28-Day Untouched Test Results")
+st.subheader("1. Untouched 28-Day Holdout Benchmark (2012-12-04 to 2012-12-31)")
+
+sel_row = comp_df[comp_df["selected_for_app"] == True]  # noqa: E712
+base_row = comp_df[comp_df["model_name"] == "seasonal_naive_weekly"]
+sel_mae = float(sel_row["mae"].iloc[0]) if not sel_row.empty else 0.0
+sel_rmse = float(sel_row["rmse"].iloc[0]) if not sel_row.empty else 0.0
+sel_infer = float(sel_row["inference_runtime_sec"].iloc[0]) if not sel_row.empty else 0.0
+sel_wall = float(sel_row["total_evaluation_runtime_sec"].iloc[0]) if not sel_row.empty else 0.0
+base_mae = float(base_row["mae"].iloc[0]) if not base_row.empty else 0.0
+pipeline_wall = (
+    float(eval_summary.get("total_pipeline_wall_runtime_sec", 0.0)) if eval_summary else 0.0
+)
+
+k1, k2, k3 = st.columns(3)
+k1.metric(
+    "Selected Holdout MAE (HistGBR)",
+    f"{sel_mae:.2f} / hr",
+    delta=f"{sel_mae - base_mae:+.2f} vs. Seasonal Naive" if base_mae else None,
+    delta_color="inverse",
+)
+k2.metric("Selected Holdout RMSE (HistGBR)", f"{sel_rmse:.2f} / hr")
+k3.metric(
+    "Combined 28-Day CPU Runtime",
+    f"{pipeline_wall:.2f}s",
+    help="Total CPU wall time across all 3 models + calibration (< 600s budget).",
+)
+
+display_df = comp_df.copy()
+display_df["model_display"] = display_df["model_name"].map(
+    lambda m: DISPLAY_MODEL_NAMES.get(str(m), str(m))
+)
 display_cols = [
-    "model_name",
+    "model_display",
     "model_type",
     "mae",
     "rmse",
@@ -39,9 +74,23 @@ display_cols = [
     "inference_runtime_sec",
     "total_evaluation_runtime_sec",
     "selected_for_app",
-    "trade_offs",
 ]
-st.dataframe(comp_df[display_cols], width="stretch", hide_index=True)
+st.dataframe(
+    display_df[display_cols],
+    width="stretch",
+    hide_index=True,
+    column_config={
+        "model_display": "Model",
+        "model_type": "Family",
+        "mae": st.column_config.NumberColumn("MAE", format="%.4f"),
+        "rmse": st.column_config.NumberColumn("RMSE", format="%.4f"),
+        "bias": st.column_config.NumberColumn("Bias", format="%+.2f"),
+        "training_runtime_sec": st.column_config.NumberColumn("Train (s)", format="%.2f"),
+        "inference_runtime_sec": st.column_config.NumberColumn("Infer (s)", format="%.2f"),
+        "total_evaluation_runtime_sec": st.column_config.NumberColumn("Wall (s)", format="%.2f"),
+        "selected_for_app": st.column_config.CheckboxColumn("Selected"),
+    },
+)
 
 c1, c2 = st.columns(2)
 with c1:
@@ -50,51 +99,63 @@ with c2:
     st.plotly_chart(build_runtime_vs_accuracy_chart(comp_df), width="stretch")
 
 if eval_summary:
-    st.info(
-        f"**Test Window:** {eval_summary.get('test_date_range')} ({eval_summary.get('test_days')} days) | "
-        f"**Combined Evaluation Wall Runtime:** {eval_summary.get('total_pipeline_wall_runtime_sec')}s "
-        f"(Under 10-minute CPU budget: `{eval_summary.get('under_10_min_cpu_budget')}`)"
-    )
-
-    st.subheader("Segmented Test Accuracy (Working Days, Weekends, Peaks & Holidays)")
+    st.subheader("Segmented Holdout Accuracy (Working Days, Weekends, Peaks & Holidays)")
     seg_rows = []
     for model_name, seg in eval_summary.get("segmented_evaluation", {}).items():
         seg_rows.append(
             {
-                "Model": model_name,
+                "Model": DISPLAY_MODEL_NAMES.get(model_name, model_name),
                 "Overall MAE": seg.get("overall", {}).get("mae"),
                 "Working-Day MAE": seg.get("workingday", {}).get("mae"),
-                "Weekend / Non-Working MAE": seg.get("non_workingday", {}).get("mae"),
-                "Peak Hours (08,17,18) MAE": seg.get("peak_hours_08_17_18", {}).get("mae"),
-                "Holiday MAE": seg.get("holiday", {}).get("mae"),
+                "Non-Working MAE": seg.get("non_workingday", {}).get("mae"),
+                "Peak (08,17,18) MAE": seg.get("peak_hours_08_17_18", {}).get("mae"),
+                "Holiday MAE (Dec 25)": seg.get("holiday", {}).get("mae"),
                 "Daily Total MAE": seg.get("daily_total", {}).get("mae"),
             }
         )
     if seg_rows:
-        st.dataframe(pd.DataFrame(seg_rows), width="stretch", hide_index=True)
+        st.dataframe(
+            pd.DataFrame(seg_rows),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Overall MAE": st.column_config.NumberColumn(format="%.2f"),
+                "Working-Day MAE": st.column_config.NumberColumn(format="%.2f"),
+                "Non-Working MAE": st.column_config.NumberColumn(format="%.2f"),
+                "Peak (08,17,18) MAE": st.column_config.NumberColumn(format="%.2f"),
+                "Holiday MAE (Dec 25)": st.column_config.NumberColumn(format="%.2f"),
+                "Daily Total MAE": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
 
-st.subheader("Selected Model Justification & Classical Screening Notes")
+st.markdown("---")
+st.subheader("2. Pre-Test Validation & Model Selection (Strictly <= 2012-12-03)")
+st.info(
+    "All hyperparameter tuning and classical formulation screening ran strictly on pre-test validation windows "
+    "prior to 2012-12-04. Final 28-day holdout data was never used to tune parameters."
+)
+
 col_a, col_b = st.columns(2)
 with col_a:
-    st.markdown(
-        """
-**Why `hist_gradient_boosting` (`TUNE-C4`) Was Selected:**
-- Lowest error across every evaluated slice (**MAE 41.11 / RMSE 68.28** vs. Baseline `62.88 / 110.18`).
-- **82.1% holiday MAE reduction** on Christmas Day (`35.34` vs. `197.35` baseline) via known-ahead holiday & working-day features.
-- Fast live day-ahead inference (`3.65s` across 28 days) and exact additive TreeSHAP attribution.
-        """
-    )
+    with st.container(border=True):
+        st.markdown("**Why `hist_gradient_boosting` (`TUNE-C4`) Was Selected**")
+        st.markdown(
+            f"- Lowest holdout error across every operational slice (**MAE {sel_mae:.2f} / RMSE {sel_rmse:.2f}**).\n"
+            "- **82.1% holiday MAE reduction** on Christmas Day (`35.34` vs. `197.35` baseline) using known-ahead calendar flags.\n"
+            f"- Fast 28-day inference (`{sel_infer:.2f}s` total; `{sel_wall:.2f}s` daily-refit wall time) and exact `TreeSHAP` explanations."
+        )
 with col_b:
-    st.markdown(
-        """
-**Rejected / Failed Classical Screening Experiments (Pre-Test 7d):**
-- `Pure SARIMA(1,0,1)(1,1,1,24)`: MAE `72.13`, `104.52s` for 7 days (~420s projected) with non-stationary estimation warnings; misses 168h weekly cycle.
-- `Dynamic Harmonic ARIMAX(2,0,1)`: MAE `62.49`, `44.81s` for 7 days.
-- Retained `MSTL(24,168) + ARIMA(2,0,1)` (7d MAE `56.48`, `16.52s`) as Model C; trails ML on 28d test (`67.39`) because univariate decomposition cannot model holidays.
-        """
-    )
+    with st.container(border=True):
+        st.markdown("**Pre-Test 7-Day Classical Screening (`2012-11-27..12-03`)**")
+        st.markdown(
+            "- `Pure SARIMA(1,0,1)(1,1,1,24)`: MAE `72.13`, `104.52s` for 7 days (~420s projected) with convergence warnings.\n"
+            "- `Dynamic Harmonic ARIMAX(2,0,1)`: MAE `62.49`, `44.81s` for 7 days.\n"
+            "- Retained `MSTL(24,168) + ARIMA(2,0,1)` (7d MAE `56.48`, `16.52s`) as Model C; trails ML on holdout (`67.39`) on holiday shifts."
+        )
 
-st.subheader("Pre-Test Chronological Tuning Experiments (HistGBR)")
+st.markdown(
+    "**Chronological Pre-Test Tuning Runs (`2012-11-06` to `2012-12-03`, `refit_every_n_days=7`)**"
+)
 if tuning_df.empty:
     st.info("Tuning logs not found. Run `scripts/run_tuning.py`.")
 else:
@@ -114,4 +175,15 @@ else:
         ],
         width="stretch",
         hide_index=True,
+        column_config={
+            "experiment_id": "Run ID",
+            "dimension": "Dimension",
+            "val_mae": st.column_config.NumberColumn("Val MAE", format="%.2f"),
+            "val_rmse": st.column_config.NumberColumn("Val RMSE", format="%.2f"),
+            "runtime_sec": st.column_config.NumberColumn("Wall (s)", format="%.2f"),
+            "fit_runtime_sec": st.column_config.NumberColumn("Fit (s)", format="%.2f"),
+            "inference_runtime_sec": st.column_config.NumberColumn("Infer (s)", format="%.2f"),
+            "validation_range": "Pre-Test Window",
+            "hypothesis": "Hypothesis",
+        },
     )

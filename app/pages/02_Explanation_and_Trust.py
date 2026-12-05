@@ -14,6 +14,11 @@ from components.state import (
     load_evaluation_summary,
     load_explanation_validation_json,
 )
+from components.theme import (
+    apply_dashboard_theme,
+    render_page_header,
+    render_reliability_banner,
+)
 from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.explainability import validate_histgbr_perturbations
 from mobility_demand.features.builder import build_features
@@ -22,11 +27,11 @@ from mobility_demand.forecasting.prediction_service import build_tuned_histgbr_f
 from mobility_demand.forecasting.splits import get_forecast_origin
 
 st.set_page_config(page_title="Explanation & Trust | Mobility Demand", layout="wide")
+apply_dashboard_theme()
 
-st.title("Explanation, Validation & Trust Center")
-st.caption(
-    "Distinguishes model-specific attribution, historical comparison, counterfactual sensitivity, "
-    "validated vs. inconclusive claims, and forecast-time governance."
+render_page_header(
+    "Explanation, Validation & Trust Center",
+    "Clearly separates statistical model attribution, counterfactual sensitivity testing, empirical uncertainty, and non-causal operational scope.",
 )
 
 eval_summary = load_evaluation_summary()
@@ -56,74 +61,91 @@ pkg = get_day_forecast_package(inspect_date, inspect_model)
 exp = pkg.explanation
 rel = pkg.reliability
 
-st.subheader(f"1. Model Attribution vs. Historical Comparison — {MODEL_LABELS[inspect_model]}")
+st.subheader(f"1. Model Attribution vs. Historical Benchmark — {MODEL_LABELS[inspect_model]}")
 c_attr, c_hist = st.columns(2)
 with c_attr:
-    st.info(
-        "**Model Attribution (What the model weighted):** "
-        f"Quantifies how the selected `{exp.selected_model}` model shifted its forecast "
-        "relative to its internal baseline. Attribution is statistical, not causal."
-    )
-with c_hist:
-    st.info(
-        "**Historical Comparison (Operational benchmark):** "
-        f"Predicted daily total (`{exp.predicted_daily_total:,.0f}`) vs. comparable 56-day "
-        f"pre-origin day-type average (`{exp.comparable_reference_total:,.0f}`, "
-        f"delta `{exp.difference_from_reference:+,.0f}`)."
-    )
-
-st.write(exp.daily_summary_text)
-
-ev_col1, ev_col2 = st.columns(2)
-with ev_col1:
-    st.markdown("**Daily Contribution Evidence**")
-    daily_ev_df = pd.DataFrame([e.model_dump() for e in exp.daily_evidences])
-    if not daily_ev_df.empty:
-        st.dataframe(
-            daily_ev_df[
-                [
-                    "human_label",
-                    "direction",
-                    "contribution_estimate",
-                    "reference_value",
-                    "evidence_method",
-                ]
-            ],
-            width="stretch",
-            hide_index=True,
+    with st.container(border=True):
+        st.markdown("**Model Attribution (Statistical, Non-Causal)**")
+        st.markdown(
+            f"Explains how `{exp.selected_model}` shifted its prediction from its internal "
+            "training/reference baseline. Measures feature weighting, not real-world causality."
         )
-with ev_col2:
-    st.markdown("**Top-3 Peak-Hour Evidence**")
-    peak_ev_rows = []
-    for peak in exp.peak_hours:
-        for ev in peak.evidences[:2]:
-            peak_ev_rows.append(
-                {
-                    "Hour": f"{peak.hour:02d}:00",
-                    "Predicted": peak.predicted_demand,
-                    "Factor": ev.human_label,
-                    "Direction": ev.direction,
-                    "Contribution": ev.contribution_estimate,
-                    "Method": ev.evidence_method,
-                }
-            )
-    if peak_ev_rows:
-        st.dataframe(pd.DataFrame(peak_ev_rows), width="stretch", hide_index=True)
+with c_hist:
+    with st.container(border=True):
+        st.markdown("**Historical Comparison (56d Operational Benchmark)**")
+        st.markdown(
+            f"Predicted daily total (`{exp.predicted_daily_total:,.0f}`) vs. comparable pre-origin "
+            f"day-type mean (`{exp.comparable_reference_total:,.0f}`, delta `{exp.difference_from_reference:+,.0f}`)."
+        )
+
+with st.container(border=True):
+    st.markdown(exp.daily_summary_text)
+
+# Full-width evidence tables avoid horizontal clipping on laptop and tablet screens
+st.markdown("**Daily Contribution Evidence**")
+daily_ev_df = pd.DataFrame([e.model_dump() for e in exp.daily_evidences])
+if not daily_ev_df.empty:
+    st.dataframe(
+        daily_ev_df[
+            [
+                "human_label",
+                "direction",
+                "contribution_estimate",
+                "reference_value",
+                "evidence_method",
+            ]
+        ],
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "human_label": "Driver Group",
+            "direction": "Direction",
+            "contribution_estimate": st.column_config.NumberColumn("Daily Delta", format="%+.1f"),
+            "reference_value": st.column_config.NumberColumn("Ref Value", format="%.1f"),
+            "evidence_method": "Attribution Method",
+        },
+    )
+
+st.markdown("**Top-3 Peak-Hour Driver Evidence**")
+peak_ev_rows = []
+for peak in exp.peak_hours:
+    for ev in peak.evidences[:2]:
+        peak_ev_rows.append(
+            {
+                "Hour": f"{peak.hour:02d}:00",
+                "Predicted": peak.predicted_demand,
+                "Driver Group": ev.human_label,
+                "Direction": ev.direction,
+                "Hourly Delta": ev.contribution_estimate,
+                "Method": ev.evidence_method,
+            }
+        )
+if peak_ev_rows:
+    st.dataframe(
+        pd.DataFrame(peak_ev_rows),
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Predicted": st.column_config.NumberColumn(format="%.1f"),
+            "Hourly Delta": st.column_config.NumberColumn(format="%+.1f"),
+        },
+    )
 
 st.caption(exp.non_causal_disclaimer)
 
 st.markdown("---")
 st.subheader("2. Counterfactual Sensitivity & Claim Validation")
 st.caption(
-    "History-consistent checks modify pre-origin demand and rebuild all dependent lags and "
-    "rolling features via `build_features`. Isolated probes that leave derived features "
-    "inconsistent are explicitly classified as INVALID_TEST; zero tree-plateau shifts are INCONCLUSIVE."
+    "History-consistent probes mutate pre-origin demand and rebuild all dependent lags and rolling "
+    "statistics via `build_features`. Isolated raw-column probes are explicitly marked [INVALID_TEST], "
+    "tree-leaf plateaus with 0.0 shift are [INCONCLUSIVE], and failed/inconclusive checks are never hidden."
 )
 
 if persisted and "reports" in persisted:
     rows = []
     for rep in persisted["reports"]:
         for item in rep["results"]:
+            raw_status = item.get("status", "PASS" if item["passed"] else "FAIL")
             rows.append(
                 {
                     "Date": rep["forecast_date"],
@@ -132,24 +154,33 @@ if persisted and "reports" in persisted:
                     "Mode": item.get("perturbation_mode", ""),
                     "Orig Val": item["original_value"],
                     "Pert Val": item["perturbed_value"],
-                    "Orig Pred": item["original_prediction"],
-                    "New Pred": item["new_prediction"],
                     "Delta": item["prediction_delta"],
                     "SHAP": item.get("original_shap_contribution", 0.0),
                     "Expected": item["expected_direction"],
                     "Observed": item["observed_direction"],
-                    "Status": item.get("status", "PASS" if item["passed"] else "FAIL"),
+                    "Status": f"[{raw_status}]",
+                    "_raw_status": raw_status,
                 }
             )
     if rows:
         df_rows = pd.DataFrame(rows)
-        s_counts = df_rows["Status"].value_counts().to_dict()
+        s_counts = df_rows["_raw_status"].value_counts().to_dict()
         k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Validated (PASS)", int(s_counts.get("PASS", 0)))
-        k2.metric("Contradicted (FAIL)", int(s_counts.get("FAIL", 0)))
-        k3.metric("Inconclusive (Plateau)", int(s_counts.get("INCONCLUSIVE", 0)))
-        k4.metric("Invalid Isolated Probes", int(s_counts.get("INVALID_TEST", 0)))
-        st.dataframe(df_rows, width="stretch", hide_index=True)
+        k1.metric("PASS (Valid)", int(s_counts.get("PASS", 0)))
+        k2.metric("FAIL (Contradicted)", int(s_counts.get("FAIL", 0)))
+        k3.metric("INCONCLUSIVE (Plateau)", int(s_counts.get("INCONCLUSIVE", 0)))
+        k4.metric("INVALID_TEST (Raw Probe)", int(s_counts.get("INVALID_TEST", 0)))
+        st.dataframe(
+            df_rows.drop(columns=["_raw_status"]),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Orig Val": st.column_config.NumberColumn(format="%.1f"),
+                "Pert Val": st.column_config.NumberColumn(format="%.1f"),
+                "Delta": st.column_config.NumberColumn(format="%+.1f"),
+                "SHAP": st.column_config.NumberColumn(format="%+.1f"),
+            },
+        )
 
 shift_pct = st.slider(
     "Live History-Consistent Perturbation: Shift Previous-Week Same-Hour Demand (%)",
@@ -189,7 +220,7 @@ with st.spinner("Rebuilding history-consistent features and running live perturb
         new_pred = float(np.clip(ml_model.estimator.predict(rebuilt.features)[0], 0.0, None))
         c1, c2, c3 = st.columns(3)
         c1.metric(
-            f"Peak Hour ({peak_ts.hour:02d}:00) Previous-Week Demand",
+            f"Peak Hour ({peak_ts.hour:02d}:00) Prior-Week Demand",
             f"{new_val:.1f}",
             delta=f"{new_val - orig_val:+.1f} ({shift_pct:+d}%)",
         )
@@ -199,55 +230,65 @@ with st.spinner("Rebuilding history-consistent features and running live perturb
     live_rep = validate_histgbr_perturbations(
         ml_model, features_df, ml_fc.timestamps, history=history
     )
+    live_df = pd.DataFrame([r.model_dump() for r in live_rep.results])
+    live_df["status_label"] = live_df["status"].map(lambda s: f"[{s}]")
     st.dataframe(
-        pd.DataFrame([r.model_dump() for r in live_rep.results])[
+        live_df[
             [
                 "check_name",
                 "perturbation_mode",
                 "original_value",
                 "perturbed_value",
-                "original_prediction",
-                "new_prediction",
                 "prediction_delta",
                 "original_shap_contribution",
-                "status",
+                "status_label",
                 "interpretation",
             ]
         ],
         width="stretch",
         hide_index=True,
+        column_config={
+            "check_name": "Check",
+            "perturbation_mode": "Mode",
+            "original_value": st.column_config.NumberColumn("Orig Val", format="%.1f"),
+            "perturbed_value": st.column_config.NumberColumn("Pert Val", format="%.1f"),
+            "prediction_delta": st.column_config.NumberColumn("Delta", format="%+.1f"),
+            "original_shap_contribution": st.column_config.NumberColumn("SHAP", format="%+.1f"),
+            "status_label": "Outcome",
+            "interpretation": "Details",
+        },
     )
 
 st.markdown("---")
-st.subheader("3. Uncertainty Calibration & Forecast-Time Governance")
+st.subheader("3. Empirical Uncertainty & Forecast-Time Governance")
 cal_info = eval_summary.get("pretest_calibration", {}) if eval_summary else {}
 m1, m2, m3 = st.columns(3)
 in_cov = cal_info.get("empirical_coverage_80")
 oos_cov = cal_info.get("out_of_sample_test_coverage_80")
 width_val = cal_info.get("out_of_sample_mean_interval_width")
-m1.metric("Pre-Test 80% Interval Calibration Coverage", f"{in_cov:.1%}" if in_cov else "N/A")
-m2.metric("Out-of-Sample 28-Day Test 80% Coverage", f"{oos_cov:.1%}" if oos_cov else "N/A")
-m3.metric("Mean 80% Interval Width (Test)", f"{width_val:.1f} rentals/hr" if width_val else "N/A")
+m1.metric("Pre-Test 80% Calibration", f"{in_cov:.1%}" if in_cov else "N/A")
+m2.metric("Holdout 28d 80% Coverage", f"{oos_cov:.1%}" if oos_cov else "N/A")
+m3.metric("Mean 80% Interval Width", f"{width_val:.1f} / hr" if width_val else "N/A")
 
-st.info(
-    "**Reliability Status for Selected Date:** "
-    f"`{rel.reliability_level}` — {rel.operator_message} "
-    "(Empirical prediction intervals reflect historical residual spread, not a coverage guarantee.)"
+render_reliability_banner(
+    rel.reliability_level,
+    f"{rel.operator_message} (Empirical prediction intervals express historical spread, not a coverage guarantee.)",
 )
 
 col_l, col_r = st.columns(2)
 with col_l:
-    st.markdown(
-        """
-**Leakage & Weather Policy:**
-- Single origin at `(D - 1) 23:00:00` for all 24 hours of day `D`.
-- Observed target-day weather (`temp`, `atemp`, `hum`, `windspeed`, `weathersit`) and target counts (`casual`, `registered`, `cnt`) are **excluded** at forecast time.
-- Limitations: sudden unpredicted weather shifts, sparse holidays, and aggregate network-wide granularity (no station-level inventory).
-        """
-    )
+    with st.container(border=True):
+        st.markdown("**Leakage Boundaries & Operational Limitations**")
+        st.markdown(
+            "- **Single Origin:** `(D - 1) 23:00:00` for all 24 hours of day `D`.\n"
+            "- **Excluded Target Fields:** Target-day weather (`temp`, `atemp`, `hum`, `windspeed`, `weathersit`) "
+            "and target counts (`casual`, `registered`, `cnt`) never enter features.\n"
+            "- **Known Limits:** Unpredicted storms, sparse public holidays (`21` in dataset), non-causal attributions, "
+            "and city-wide aggregate demand only (no station-level dock counts)."
+        )
 with col_r:
     avail_rows = [
-        {"Feature / Column": k, "Forecast-Time Status": v.value}
+        {"Feature / Column": k, "Forecast-Time Availability": v.value}
         for k, v in FEATURE_AVAILABILITY_CATALOG.items()
     ]
     st.dataframe(pd.DataFrame(avail_rows), width="stretch", height=240, hide_index=True)
