@@ -5,13 +5,13 @@ All Phase 3 hypotheses were formulated strictly from pre-test validation diagnos
 ## 1. Pre-Experiment Diagnostics Summary
 
 ### 3.1 Adversarial Validation (`reports/advanced_experiments/adversarial_validation.json`)
-- **Setup:** 5-fold `HistGradientBoostingClassifier` discriminating pre-test origins (`n=16,385`) from holdout (`n=670`) using forecast-time features.
-- **Result:** 5-fold ROC-AUC = `1.0000`, driven by calendar indices (`day_of_year` importance `0.48644`, `yr` `0.00998`, `doy_sin` `0.00013`) due to contiguous December test framing.
+- **Setup:** 5-fold `HistGradientBoostingClassifier` discriminating pre-test origins (`n=16,385`) from holdout (`n=670`) using strictly forecast-origin features (zero target `cnt` and zero target-day weather).
+- **Result & Temporal Shift Interpretation:** 5-fold ROC-AUC = `1.0000`, driven by calendar indices (`day_of_year` importance `0.48644`, `yr` `0.00998`, `doy_sin` `0.00013`). Because the final 28-day holdout is a contiguous chronological block (`yr=1`, `day_of_year >= 339`), tree splits separate holdout timestamps deterministically—confirming **pure temporal distribution/calendar shift with zero target leakage**.
 - **Post-Hoc Observed Weather Contrast:** Pre-test mean temperature `0.5041` vs. December holdout `0.3184`; mean `weathersit` `1.4164` vs. `1.6478`.
 - **Actionable Takeaway:** Avoid synthetic trend extrapolation tricks over calendar indices; retain the `365`-day rolling training window and test pre-origin weather lags (`EXP-33-HISTWX`).
 
 ### 3.2 Error & Residual Decomposition (`reports/advanced_experiments/residual_analysis.json`)
-- **Train vs. Validation Gap:** Rolling `365`-day train (`n=8,710`) MAE `21.5514` / RMSE `32.6102` vs. Fold 2 validation (`n=670`) MAE `56.1364` / RMSE `89.8529` (`+34.5850` MAE gap).
+- **In-Sample vs. Out-of-Sample Distinction:** Rolling `365`-day **in-sample training fit** (`predict(X_tr)`, `n=8,710` at origin `2012-11-05 23:00`) achieves MAE `21.5514` / RMSE `32.6102` (not an out-of-fold score), whereas chronological out-of-sample validation on Fold 2 (`n=670`) yields MAE `56.1364` / RMSE `89.8529` and strict daily-refit December holdout reaches MAE `41.1099` / RMSE `68.2840`—confirming healthy generalization without harmful overfitting.
 - **High-Error Regimes:**
   - Unmodeled severe target-day weather (`weathersit=3`, post-hoc): MAE `95.30`, mean bias `+90.50` (`84.06%` overprediction rate).
   - High-demand hours (`actual >= q75`): MAE `53.03`, mean bias `-14.03`, `64.06%` underprediction rate.

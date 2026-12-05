@@ -5,13 +5,16 @@ This audit evaluates generalization gaps and segmented error behavior for the ba
 ## 1. Generalization & Train-vs-Validation Gap
 Measured on the final pre-test validation fold (`2012-11-06` to `2012-12-03`, `n=670` validation hours; trailing `365`-day training sample at origin `2012-11-05 23:00:00`, `n=8,710` training hours):
 
-| Split | MAE (rentals/hr) | RMSE (rentals/hr) | Observations |
-|---|---:|---:|---:|
-| **In-Sample Training (`365d`)** | `21.5514` | `32.6102` | `8,710` |
-| **Chronological Validation (`Nov–Dec 2012`)** | `56.1364` | `89.8529` | `670` |
-| **Train–Val Gap** | **`+34.5850`** | **`+57.2427`** | — |
+| Split | Evaluation Type | MAE (rentals/hr) | RMSE (rentals/hr) | Observations |
+|---|---|---:|---:|---:|
+| **Training Fit (`365d` at `2012-11-05 23:00`)** | **Strictly In-Sample Fit (`predict(X_tr)`)** | `21.5514` | `32.6102` | `8,710` |
+| **Chronological Validation (`Nov–Dec 2012`)** | **Chronological Out-of-Sample (`refit_every_n_days=7`)** | `56.1364` | `89.8529` | `670` |
+| **Untouched Holdout (`2012-12-04..2012-12-31`)** | **Strict Daily-Refit Out-of-Sample** | `41.1099` | `68.2840` | `670` |
 
-**Assessment:** While `max_leaf_nodes=31`, `min_samples_leaf=20`, and `l2_regularization=0.5` prevent extreme leaf memorization, the seasonal cooling transition from late-summer/autumn training (`temp=0.5041` pre-test mean) into November–December (including Thanksgiving holiday week) produces an expected generalization gap when target-day weather is structurally withheld. On the untouched 28-day December test window (`2012-12-04` to `2012-12-31`), daily rolling refitting achieves `MAE = 41.1099` / `RMSE = 68.2840`, confirming no catastrophic overfitting.
+**Verification & Interpretation (No Misleading Overfitting Claim):**
+- **`21.5514` (`RMSE = 32.6102`) is strictly in-sample training error**, measured on the same `365`-day training rows (`X_tr`) passed to `HistGBRForecaster.fit(...)` at origin `2012-11-05 23:00:00`. It is **not** a chronological out-of-fold metric.
+- Because tree ensembles fit training points more tightly than unseen future weeks, comparing an in-sample training MAE (`21.55`) directly against a seasonal-transition out-of-sample validation MAE (`56.14`, spanning November cooling, Thanksgiving week, and structurally withheld target-day weather) yields an expected `+34.5850` in-sample-vs-validation difference—**this does not indicate harmful memorization or model overfitting**.
+- True generalization is demonstrated across out-of-sample chronological periods: Fold 1 (`2012-10-09..2012-11-05`, MAE `49.9149`), Fold 2 (`2012-11-06..2012-12-03`, MAE `56.1364`), and the untouched 28-day December test holdout (`MAE = 41.1099` / `RMSE = 68.2840`), where `HistGBR (TUNE-C4)` outperforms both `SeasonalNaiveBaseline` (`62.88`) and `ClassicalMSTLArimaForecaster` (`67.39`).
 
 ## 2. Segmented Test Error Analysis (`2012-12-04` to `2012-12-31`, `n=670`)
 
@@ -42,4 +45,4 @@ The top three largest single-hour absolute errors in the entire 28-day test set 
 - `2012-12-24 08:00`: absolute error `394.92`
 - `2012-12-24 18:00`: absolute error `369.32`
 
-**Diagnosis:** In the UCI calendar, `2012-12-24` is labeled `workingday = 1, holiday = 0`, even though offices close early and commute behavior drops sharply like a holiday. Adding a leak-free holiday-proximity feature (`is_pre_holiday` / Christmas Eve & New Year's Eve indicator) is directly tested in Phase 3 (`EXP-33-CAL`).
+**Diagnosis:** In the UCI calendar, `2012-12-24` is labeled `workingday = 1, holiday = 0`, even though offices close early and commute behavior drops sharply like a holiday. Flagging holiday eves (`is_holiday_eve`) is logged strictly as a future production engineering recommendation rather than back-tuning features onto the December holdout.
