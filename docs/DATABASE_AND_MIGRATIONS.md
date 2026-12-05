@@ -1,60 +1,42 @@
-# Supabase PostgreSQL Database & Migrations Guide
+# PostgreSQL / Supabase Database & Migrations Guide
 
-This document describes the operational persistence layer implemented in Phase 1 (`supabase/migrations/` and `src/mobility_demand/db/`).
+This document covers the operational persistence layer implemented under `supabase/migrations/` and `src/mobility_demand/db/`.
 
 ---
 
-## 1. Purpose & Integration Boundary
+## 1. Purpose & Security Boundary
 
-- **Operational Store (Supabase PostgreSQL):** Persists dataset provenance (`datasets`), evaluated model versions (`model_versions`), idempotent forecast runs (`forecast_runs`), 24-hour predictions (`hourly_predictions`), model-faithful explanations (`forecast_explanations`), hypothetical planning scenarios (`planning_scenarios`), and observed ground truth (`actual_observations`).
-- **Least-Privilege Access:** Only the FastAPI backend connects to PostgreSQL via `MOBILITY_DATABASE_URL` (or `SUPABASE_DB_URL`). The Streamlit frontend communicates solely with FastAPI over HTTP (`MOBILITY_API_BASE_URL`) and never holds database passwords or Supabase `service_role` keys.
-- **Additive Migrations:** Never run destructive `DROP` statements against populated environments without explicit approval.
+- **Operational Store (`7` Tables):** `datasets`, `model_versions`, `forecast_runs`, `hourly_predictions`, `forecast_explanations`, `planning_scenarios`, and `actual_observations`.
+- **Least-Privilege Architecture:** Only the FastAPI backend connects to PostgreSQL via `SUPABASE_DB_URL` or `MOBILITY_DATABASE_URL`. Streamlit talks exclusively to FastAPI and never stores database credentials or service-role keys.
+- **SQLite Development Fallback:** When no PostgreSQL connection string is set, `resolve_database_url()` defaults cleanly to `sqlite:///artifacts/local_mobility_dev.db` so tests and local reviews run without cloud credentials.
 
 ---
 
 ## 2. Ordered SQL Migrations
 
-| Order | File | Responsibility |
-|---:|---|---|
-| 1 | `supabase/migrations/202612050001_initial_schema.sql` | Creates the 7 relational tables, PK/FK keys, domain `CHECK` constraints, `UNIQUE` constraints (`idempotency_key`, `datasets.sha256`), indexes, and `set_updated_at()` triggers. |
-| 2 | `supabase/migrations/202612050002_rls_and_policies.sql` | Enables Row Level Security (`ENABLE ROW LEVEL SECURITY`) on all tables; grants read-only `SELECT` to `authenticated` role and keeps writes restricted to the backend service role cleanly. |
-| 3 | `supabase/migrations/202612050003_seed_reference_models.sql` | Idempotent `ON CONFLICT DO NOTHING` seed for `uci_bike_sharing_hourly` (`17,379` rows, SHA-256 `e03de4...`) and the 3 verified model families matching `reports/model_comparison.csv`. |
+| Order | File | Responsibility | Status |
+|---:|---|---|---|
+| 1 | `supabase/migrations/202612050001_initial_schema.sql` | 7 relational tables, PK/FK keys, `CHECK` constraints (`is_hypothetical = TRUE`, `upper_80 >= lower_80`), `UNIQUE` keys, composite indexes, and `set_updated_at()` triggers | `LOCALLY TESTED` (structure/SQLite parity); `BLOCKED BY CREDENTIALS` on Supabase Cloud |
+| 2 | `supabase/migrations/202612050002_rls_and_policies.sql` | Enables RLS across all 7 tables; guards `pg_roles` checks cleanly for `authenticated` read-only and `service_role` full access | `LOCALLY TESTED` (syntax/role guards); `BLOCKED BY CREDENTIALS` on Supabase Cloud |
+| 3 | `supabase/migrations/202612050003_seed_reference_models.sql` | Idempotent `ON CONFLICT DO NOTHING` seed for UCI dataset (`sha256=e03de4...`) and the 3 benchmark models | `LOCALLY TESTED` via `ForecastRepository` |
+| 4 | `supabase/migrations/202612050004_explanation_baselines.sql` | Additive `EX-01` upgrade adding `model_expected_daily_baseline`, `difference_from_reference`, `reliability_reasons_json`, `peak_rank`, `peak_predicted_demand`, `comparable_reference_demand` | `LOCALLY TESTED` (Postgres SQL + SQLite `_upgrade_sqlite_schema`) |
 
 ---
 
-## 3. Connection Configuration
+## 3. Existing Database Upgrades
 
-Set one of these environment variables in `.env` (never committed):
-
-```text
-# Option A: Supabase PostgreSQL connection string (Pooler or Direct with SSL)
-SUPABASE_DB_URL=postgresql+psycopg://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require
-
-# Option B: Generic / Local Docker PostgreSQL override
-MOBILITY_DATABASE_URL=postgresql+psycopg://mobility:mobility_dev@localhost:5432/mobility_demand
-
-# Option C: Local SQLite development fallback (default if neither Postgres URL is set)
-MOBILITY_DATABASE_URL=sqlite:///artifacts/local_mobility_dev.db
-```
+- **PostgreSQL / Supabase:** Apply migrations `0001` through `0004` in order (`uv run python -m mobility_demand.db.migrate` or `psql "$env:SUPABASE_DB_URL" -f ...`). Every `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statement in `0004` is safely idempotent against populated tables.
+- **SQLite Fallback (`migrate.py`):** `_upgrade_sqlite_schema()` inspects `PRAGMA table_info(...)` on pre-existing `local_mobility_dev.db` files and adds missing `EX-01` columns automatically without recreating tables (`test_sqlite_existing_database_upgrades_add_ex01_columns`).
 
 ---
 
-## 4. Applying Migrations to Supabase / PostgreSQL
+## 4. Verifying Against Live Supabase Cloud (`SUPABASE_DB_URL`)
 
-Using `psql` (or Supabase SQL Editor running files `0001`, `0002`, `0003` in order):
+Live cloud execution requires a valid project connection string in `.env` (never committed):
 
 ```powershell
-psql "$env:SUPABASE_DB_URL" -f supabase/migrations/202612050001_initial_schema.sql
-psql "$env:SUPABASE_DB_URL" -f supabase/migrations/202612050002_rls_and_policies.sql
-psql "$env:SUPABASE_DB_URL" -f supabase/migrations/202612050003_seed_reference_models.sql
+$env:SUPABASE_DB_URL = "postgresql+psycopg://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require"
+uv run python -m mobility_demand.db.migrate
 ```
 
-Or via Python (`uv run python -m mobility_demand.db.migrate`) when executing against a local SQLite dev DB or PostgreSQL endpoint cleanly.
-
----
-
-## 5. Troubleshooting
-
-- **SSL Required on Supabase:** Append `?sslmode=require` to `SUPABASE_DB_URL`.
-- **`service_role` Role Missing on Local Postgres:** Migration `0002` checks `pg_roles` safely inside `DO $$ ... END $$;` so local PostgreSQL instances without Supabase-managed roles apply cleanly without failure.
-- **SQLite Fallback Notice:** When no PostgreSQL URL is configured, `ForecastRepository` automatically uses a SQLAlchemy-compatible SQLite file (`artifacts/local_mobility_dev.db`) for offline local development and automated `pytest` suites.
+*Without `SUPABASE_DB_URL`, cloud verification remains honestly reported as `BLOCKED BY CREDENTIALS`.*
