@@ -9,6 +9,7 @@ import streamlit as st
 from components.state import (
     MODEL_LABELS,
     get_day_forecast_package,
+    load_calibrator,
     load_dataset_and_dates,
     load_evaluation_summary,
     load_explanation_validation_json,
@@ -33,8 +34,12 @@ persisted = load_explanation_validation_json()
 
 try:
     full_df, test_dates = load_dataset_and_dates()
+    load_calibrator()
 except FileNotFoundError as exc:
-    st.warning(str(exc))
+    st.error(str(exc))
+    st.info(
+        "Run `uv run python scripts/download_data.py` and `uv run python scripts/run_evaluation.py` first."
+    )
     st.stop()
 
 with st.sidebar:

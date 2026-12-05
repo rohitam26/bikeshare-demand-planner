@@ -9,6 +9,7 @@ from components.charts import build_24h_forecast_chart
 from components.state import (
     MODEL_LABELS,
     get_day_forecast_package,
+    load_calibrator,
     load_dataset_and_dates,
     load_model_comparison_df,
 )
@@ -29,6 +30,7 @@ st.caption(
 
 try:
     full_df, test_dates = load_dataset_and_dates()
+    load_calibrator()
     comp_df = load_model_comparison_df()
 except FileNotFoundError as exc:
     st.error(str(exc))
