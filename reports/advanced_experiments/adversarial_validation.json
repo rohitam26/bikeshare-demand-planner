@@ -1,0 +1,80 @@
+{
+  "n_pre_test_samples": 16385,
+  "n_test_samples": 670,
+  "cv_5fold_roc_auc": 1.0,
+  "top_10_distinguishing_features": [
+    {
+      "feature": "day_of_year",
+      "permutation_auc_drop": 0.48644
+    },
+    {
+      "feature": "yr",
+      "permutation_auc_drop": 0.00998
+    },
+    {
+      "feature": "doy_sin",
+      "permutation_auc_drop": 0.00013
+    },
+    {
+      "feature": "hr",
+      "permutation_auc_drop": -0.0
+    },
+    {
+      "feature": "weekday",
+      "permutation_auc_drop": -0.0
+    },
+    {
+      "feature": "mnth",
+      "permutation_auc_drop": 0.0
+    },
+    {
+      "feature": "season",
+      "permutation_auc_drop": 0.0
+    },
+    {
+      "feature": "is_weekend",
+      "permutation_auc_drop": 0.0
+    },
+    {
+      "feature": "holiday",
+      "permutation_auc_drop": 0.0
+    },
+    {
+      "feature": "workingday",
+      "permutation_auc_drop": 0.0
+    }
+  ],
+  "observed_weather_covariate_shift": {
+    "temp": {
+      "pre_test_mean": 0.5041,
+      "test_mean": 0.3184,
+      "pre_test_std": 0.1923,
+      "test_std": 0.0817
+    },
+    "atemp": {
+      "pre_test_mean": 0.4822,
+      "test_mean": 0.3167,
+      "pre_test_std": 0.1714,
+      "test_std": 0.0829
+    },
+    "hum": {
+      "pre_test_mean": 0.6255,
+      "test_mean": 0.6702,
+      "pre_test_std": 0.1933,
+      "test_std": 0.1791
+    },
+    "windspeed": {
+      "pre_test_mean": 0.1899,
+      "test_mean": 0.1957,
+      "pre_test_std": 0.1219,
+      "test_std": 0.132
+    },
+    "weathersit": {
+      "pre_test_mean": 1.4164,
+      "test_mean": 1.6478,
+      "pre_test_std": 0.6369,
+      "test_std": 0.6594
+    }
+  },
+  "limitation_note": "In chronological time-series, high ROC-AUC (~1.0) is expected because calendar attributes (day_of_year, mnth, yr) and seasonal winter lag regimes uniquely identify December vs. earlier months. Features should NOT be dropped solely due to temporal shift."
+}

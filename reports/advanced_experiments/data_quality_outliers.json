@@ -1,0 +1,186 @@
+{
+  "top_10_hourly_peaks": [
+    {
+      "dteday": "2012-09-12",
+      "hr": 18,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 3,
+      "weathersit": 1,
+      "temp": 0.66,
+      "cnt": 977
+    },
+    {
+      "dteday": "2012-09-20",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 3,
+      "weathersit": 1,
+      "temp": 0.64,
+      "cnt": 976
+    },
+    {
+      "dteday": "2012-09-11",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 3,
+      "weathersit": 1,
+      "temp": 0.7,
+      "cnt": 970
+    },
+    {
+      "dteday": "2012-09-10",
+      "hr": 18,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 3,
+      "weathersit": 1,
+      "temp": 0.62,
+      "cnt": 968
+    },
+    {
+      "dteday": "2012-09-25",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 4,
+      "weathersit": 1,
+      "temp": 0.66,
+      "cnt": 967
+    },
+    {
+      "dteday": "2012-10-24",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 4,
+      "weathersit": 1,
+      "temp": 0.66,
+      "cnt": 963
+    },
+    {
+      "dteday": "2012-03-23",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 2,
+      "weathersit": 2,
+      "temp": 0.72,
+      "cnt": 957
+    },
+    {
+      "dteday": "2012-09-26",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 4,
+      "weathersit": 1,
+      "temp": 0.74,
+      "cnt": 953
+    },
+    {
+      "dteday": "2012-10-10",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 4,
+      "weathersit": 1,
+      "temp": 0.58,
+      "cnt": 948
+    },
+    {
+      "dteday": "2012-10-16",
+      "hr": 17,
+      "workingday": 1,
+      "holiday": 0,
+      "season": 4,
+      "weathersit": 1,
+      "temp": 0.52,
+      "cnt": 943
+    }
+  ],
+  "bottom_10_daily_totals": [
+    {
+      "dteday": "2012-10-29",
+      "hours": 1,
+      "total_cnt": 22,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-01-27",
+      "hours": 8,
+      "total_cnt": 431,
+      "max_weathersit": 1,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2012-12-26",
+      "hours": 24,
+      "total_cnt": 441,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-01-26",
+      "hours": 16,
+      "total_cnt": 506,
+      "max_weathersit": 4,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-03-06",
+      "hours": 23,
+      "total_cnt": 605,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 0
+    },
+    {
+      "dteday": "2011-03-10",
+      "hours": 22,
+      "total_cnt": 623,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-10-29",
+      "hours": 24,
+      "total_cnt": 627,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 0
+    },
+    {
+      "dteday": "2011-01-18",
+      "hours": 12,
+      "total_cnt": 683,
+      "max_weathersit": 2,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-12-07",
+      "hours": 24,
+      "total_cnt": 705,
+      "max_weathersit": 3,
+      "holiday": 0,
+      "workingday": 1
+    },
+    {
+      "dteday": "2011-12-25",
+      "hours": 23,
+      "total_cnt": 754,
+      "max_weathersit": 1,
+      "holiday": 0,
+      "workingday": 0
+    }
+  ]
+}
