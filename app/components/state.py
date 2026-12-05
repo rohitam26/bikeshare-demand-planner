@@ -29,12 +29,14 @@ __all__ = [
     "get_api_models_df",
     "get_day_forecast_package",
     "list_persisted_forecasts",
+    "list_persisted_scenarios",
     "load_calibrator",
     "load_dataset_and_dates",
     "load_evaluation_summary",
     "load_explanation_validation_json",
     "load_model_comparison_df",
     "load_tuning_experiments_df",
+    "run_forecast_perturbations",
 ]
 
 MODEL_LABELS: dict[str, str] = {
@@ -149,3 +151,30 @@ def list_persisted_forecasts(limit: int = 10) -> list[dict[str, Any]]:
     """List recent persisted forecast runs via FastAPI `/forecasts`."""
     payload = get_api_client().list_forecasts(limit=limit)
     return list(payload.get("items", []))
+
+
+def list_persisted_scenarios(
+    *, base_forecast_run_id: str | None = None, limit: int = 20
+) -> list[dict[str, Any]]:
+    """List persisted hypothetical planning scenarios via FastAPI `/scenarios`."""
+    payload = get_api_client().list_scenarios(
+        base_forecast_run_id=base_forecast_run_id, limit=limit
+    )
+    return list(payload.get("items", []))
+
+
+@st.cache_data(show_spinner=False, ttl=120)
+def run_forecast_perturbations(
+    *,
+    forecast_id: str,
+    factor: str = "lag_168h",
+    shift_pct: float = 25.0,
+    target_hour: int | None = None,
+) -> dict[str, Any]:
+    """Execute live counterfactual perturbation validation via FastAPI `/forecasts/{id}/perturbations`."""
+    return get_api_client().run_perturbations(
+        forecast_id=forecast_id,
+        factor=factor,
+        shift_pct=shift_pct,
+        target_hour=target_hour,
+    )

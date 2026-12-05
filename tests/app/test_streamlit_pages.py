@@ -45,20 +45,30 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
     assert any(m.value == "Future / Unavailable" for m in at.metric)
 
 
-def test_model_laboratory_and_trust_pages_render_without_error() -> None:
+def test_operator_planning_model_lab_and_trust_pages_render() -> None:
     for rel_path in (
-        "app/pages/01_Model_Laboratory.py",
-        "app/pages/02_Explanation_and_Trust.py",
+        "app/pages/01_Operator_Planning.py",
+        "app/pages/02_Model_Laboratory.py",
+        "app/pages/03_Explanation_and_Trust.py",
     ):
         at = AppTest.from_file(str(PROJECT_ROOT / rel_path), default_timeout=30)
         at.run()
         assert not at.exception, f"Exception on {rel_path}: {at.exception}"
 
     if DATA_AVAILABLE:
+        planning = AppTest.from_file(
+            str(PROJECT_ROOT / "app" / "pages" / "01_Operator_Planning.py"),
+            default_timeout=30,
+        ).run()
+        assert len(planning.metric) >= 2
+        planning.button[0].click().run()
+        assert not planning.exception
+
         trust = AppTest.from_file(
-            str(PROJECT_ROOT / "app" / "pages" / "02_Explanation_and_Trust.py"),
+            str(PROJECT_ROOT / "app" / "pages" / "03_Explanation_and_Trust.py"),
             default_timeout=30,
         ).run()
         baseline_opt = next(opt for opt in trust.sidebar.selectbox[1].options if "Baseline" in opt)
         trust.sidebar.selectbox[1].set_value(baseline_opt).run()
         assert not trust.exception
+        assert len(trust.metric) >= 4

@@ -1,44 +1,40 @@
-"""Page 3: Explanation & Trust — Attribution, Counterfactual Validation, Calibration & Policy."""
+"""Page 3: Explanation & Trust — Attribution, FastAPI Counterfactual Validation & Policy."""
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 
 from components.state import (
     MODEL_LABELS,
+    APIServiceUnavailableError,
     get_day_forecast_package,
     load_calibrator,
     load_dataset_and_dates,
     load_evaluation_summary,
     load_explanation_validation_json,
+    run_forecast_perturbations,
 )
 from components.theme import (
     apply_dashboard_theme,
     render_page_header,
     render_reliability_banner,
 )
-from mobility_demand.config import DEFAULT_CONFIG
-from mobility_demand.explainability import validate_histgbr_perturbations
-from mobility_demand.features.builder import build_features
 from mobility_demand.features.contract import FEATURE_AVAILABILITY_CATALOG
-from mobility_demand.forecasting.prediction_service import build_tuned_histgbr_from_summary
-from mobility_demand.forecasting.splits import get_forecast_origin
 
 st.set_page_config(page_title="Explanation & Trust | Mobility Demand", layout="wide")
 apply_dashboard_theme()
 
 render_page_header(
     "Explanation, Validation & Trust Center",
-    "Clearly separates statistical model attribution, counterfactual sensitivity testing, empirical uncertainty, and non-causal operational scope.",
+    "All live explanations and counterfactual perturbations execute through FastAPI with zero duplicate UI fitting.",
 )
 
 eval_summary = load_evaluation_summary()
 persisted = load_explanation_validation_json()
 
 try:
-    full_df, test_dates = load_dataset_and_dates()
+    _, test_dates = load_dataset_and_dates()
     load_calibrator()
 except FileNotFoundError as exc:
     st.error(str(exc))
@@ -57,9 +53,15 @@ with st.sidebar:
         format_func=lambda k: MODEL_LABELS[k],
     )
 
-pkg = get_day_forecast_package(inspect_date, inspect_model)
+try:
+    pkg = get_day_forecast_package(inspect_date, inspect_model)
+except APIServiceUnavailableError as exc:
+    st.error(f"Forecast API backend unavailable: {exc}")
+    st.stop()
+
 exp = pkg.explanation
 rel = pkg.reliability
+forecast_id = str(pkg.forecast.metadata.get("forecast_id", ""))
 
 st.subheader(f"1. Model Attribution vs. Historical Benchmark — {MODEL_LABELS[inspect_model]}")
 c_attr, c_hist = st.columns(2)
@@ -182,55 +184,55 @@ if persisted and "reports" in persisted:
             },
         )
 
-shift_pct = st.slider(
-    "Live History-Consistent Perturbation: Shift Previous-Week Same-Hour Demand (%)",
+p_col1, p_col2 = st.columns([1.0, 1.4])
+factor_choice = p_col1.selectbox(
+    "Origin-Safe Perturbation Dimension",
+    options=["lag_168h", "recent_7d_mean", "holiday"],
+    format_func=lambda f: {
+        "lag_168h": "Previous-Week Same-Hour Demand (t - 168h)",
+        "recent_7d_mean": "Trailing 7-Day Demand Level",
+        "holiday": "Holiday Schedule Flag (Counterfactual)",
+    }[f],
+)
+shift_pct = p_col2.slider(
+    "History-Consistent Demand Shift (%) — Executed via FastAPI `POST /forecasts/{id}/perturbations`",
     min_value=-50,
     max_value=50,
     value=25,
     step=5,
 )
-with st.spinner("Rebuilding history-consistent features and running live perturbation checks..."):
-    origin = get_forecast_origin(inspect_date)
-    work = full_df.copy()
-    work["timestamp"] = pd.to_datetime(work["timestamp"])
-    history = work[work["timestamp"] <= origin].copy()
-    ml_model = build_tuned_histgbr_from_summary(random_seed=DEFAULT_CONFIG.random_seed).fit(
-        history, origin
-    )
-    ml_fc = ml_model.predict_day(history, inspect_date, origin)
-    features_df = ml_fc.metadata["features"].copy()
-    peak_idx = int(np.argmax(ml_fc.predictions))
-    peak_ts = pd.Timestamp(ml_fc.timestamps[peak_idx])
-    orig_pred = float(ml_fc.predictions[peak_idx])
 
-    t_168 = peak_ts - pd.Timedelta(hours=168)
-    mask_168 = history["timestamp"] == t_168
-    if mask_168.any():
-        orig_val = float(history.loc[mask_168, "cnt"].iloc[0])
-        new_val = max(1.0, orig_val * (1.0 + shift_pct / 100.0))
-        pert_hist = history.copy()
-        pert_hist["cnt"] = pert_hist["cnt"].astype(float)
-        pert_hist.loc[mask_168, "cnt"] = new_val
-        rebuilt = build_features(
-            history=pert_hist,
-            target_timestamps=pd.DatetimeIndex([peak_ts]),
-            forecast_origin=origin,
-            config=ml_model.feature_config,
+with st.spinner("Running model-specific FastAPI perturbation validation..."):
+    try:
+        pert_resp = run_forecast_perturbations(
+            forecast_id=forecast_id,
+            factor=factor_choice,
+            shift_pct=float(shift_pct),
         )
-        new_pred = float(np.clip(ml_model.estimator.predict(rebuilt.features)[0], 0.0, None))
-        c1, c2, c3 = st.columns(3)
-        c1.metric(
-            f"Peak Hour ({peak_ts.hour:02d}:00) Prior-Week Demand",
-            f"{new_val:.1f}",
-            delta=f"{new_val - orig_val:+.1f} ({shift_pct:+d}%)",
-        )
-        c2.metric("Original Prediction", f"{orig_pred:.1f}")
-        c3.metric("Perturbed Prediction", f"{new_pred:.1f}", delta=f"{new_pred - orig_pred:+.1f}")
+    except APIServiceUnavailableError as exc:
+        st.error(f"Perturbation API request failed: {exc}")
+        st.stop()
 
-    live_rep = validate_histgbr_perturbations(
-        ml_model, features_df, ml_fc.timestamps, history=history
-    )
-    live_df = pd.DataFrame([r.model_dump() for r in live_rep.results])
+probe = pert_resp["live_probe"]
+c1, c2, c3, c4 = st.columns(4)
+c1.metric(
+    f"Hour {pert_resp['target_hour']:02d}:00 Input",
+    f"{probe['perturbed_value']:.1f}",
+    delta=f"{probe['perturbed_value'] - probe['original_value']:+.1f}",
+)
+c2.metric("Original Prediction", f"{probe['original_prediction']:.1f}")
+c3.metric(
+    "Perturbed Prediction",
+    f"{probe['new_prediction']:.1f}",
+    delta=f"{probe['prediction_delta']:+.1f}",
+)
+c4.metric("Probe Status", f"[{probe['status']}]")
+
+st.info(probe["interpretation"])
+st.caption(pert_resp["limitation_note"])
+
+live_df = pd.DataFrame(pert_resp.get("results", []))
+if not live_df.empty:
     live_df["status_label"] = live_df["status"].map(lambda s: f"[{s}]")
     st.dataframe(
         live_df[

@@ -1,0 +1,73 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mobility}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mobility_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mobility_demand}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mobility_pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mobility} -d ${POSTGRES_DB:-mobility_demand}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      MOBILITY_LOG_LEVEL: ${MOBILITY_LOG_LEVEL:-INFO}
+      MOBILITY_RANDOM_SEED: ${MOBILITY_RANDOM_SEED:-42}
+      MOBILITY_TEST_DAYS: ${MOBILITY_TEST_DAYS:-28}
+      MOBILITY_DATABASE_URL: ${MOBILITY_DATABASE_URL:-postgresql+psycopg://mobility:mobility_dev_password@db:5432/mobility_demand}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["uv", "run", "uvicorn", "mobility_demand.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      MOBILITY_API_BASE_URL: http://api:8000
+      MOBILITY_LOG_LEVEL: ${MOBILITY_LOG_LEVEL:-INFO}
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    command:
+      [
+        "uv",
+        "run",
+        "streamlit",
+        "run",
+        "app/Home.py",
+        "--server.port=8501",
+        "--server.address=0.0.0.0",
+        "--server.headless=true",
+      ]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8501/_stcore/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mobility_pgdata:

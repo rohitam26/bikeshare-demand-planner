@@ -83,6 +83,7 @@ def package_from_api_detail(payload: dict[str, Any]) -> DayForecastPackage:
         predicted_daily_total=float(exp_data["predicted_daily_total"]),
         comparable_reference_total=float(exp_data["comparable_reference_total"]),
         difference_from_reference=float(exp_data["difference_from_reference"]),
+        model_expected_daily_baseline=exp_data.get("model_expected_daily_baseline"),
         reconciliation_abs_error=exp_data.get("reconciliation_abs_error"),
         daily_summary_text=str(exp_data["daily_summary_text"]),
         daily_evidences=daily_evidences,
@@ -206,6 +207,27 @@ class MobilityAPIClient:
 
     def list_forecasts(self, limit: int = 20) -> dict[str, Any]:
         return self._request("GET", "/forecasts", params={"limit": limit})
+
+    def list_scenarios(
+        self, *, base_forecast_run_id: str | None = None, limit: int = 20
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {"limit": limit}
+        if base_forecast_run_id:
+            params["base_forecast_run_id"] = base_forecast_run_id
+        return self._request("GET", "/scenarios", params=params)
+
+    def run_perturbations(
+        self,
+        *,
+        forecast_id: str,
+        factor: str = "lag_168h",
+        shift_pct: float = 25.0,
+        target_hour: int | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"factor": factor, "shift_pct": shift_pct}
+        if target_hour is not None:
+            payload["target_hour"] = target_hour
+        return self._request("POST", f"/forecasts/{forecast_id}/perturbations", json=payload)
 
     def create_scenario(
         self,

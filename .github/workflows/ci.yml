@@ -26,11 +26,20 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --dev
 
+      - name: Check dependency compatibility
+        run: uv pip check
+
       - name: Lint with Ruff
         run: uv run ruff check .
 
       - name: Check formatting with Ruff
         run: uv run ruff format --check .
+
+      - name: Validate tracked sample dataset
+        run: uv run python scripts/validate_data.py --csv data/sample/hour_sample.csv --check-only
+
+      - name: Run repository security & history audit
+        run: uv run python scripts/security_audit.py
 
       - name: Verify package import
         run: uv run python -c "import mobility_demand; print(mobility_demand.__version__)"
