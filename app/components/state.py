@@ -9,15 +9,33 @@ import joblib
 import pandas as pd
 import streamlit as st
 
+from components.api_client import (
+    APIServiceUnavailableError,
+    MobilityAPIClient,
+    package_from_api_detail,
+)
 from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.data.loader import load_hourly_data
-from mobility_demand.forecasting.prediction_service import (
-    DayForecastPackage,
-    build_selectable_model,
-    create_forecast_package_for_day,
-)
+from mobility_demand.forecasting.prediction_service import DayForecastPackage
 from mobility_demand.forecasting.splits import split_final_test_days
 from mobility_demand.uncertainty import ResidualCalibrator
+
+__all__ = [
+    "APIServiceUnavailableError",
+    "MODEL_LABELS",
+    "create_hypothetical_scenario",
+    "get_api_client",
+    "get_api_health",
+    "get_api_models_df",
+    "get_day_forecast_package",
+    "list_persisted_forecasts",
+    "load_calibrator",
+    "load_dataset_and_dates",
+    "load_evaluation_summary",
+    "load_explanation_validation_json",
+    "load_model_comparison_df",
+    "load_tuning_experiments_df",
+]
 
 MODEL_LABELS: dict[str, str] = {
     "hist_gradient_boosting": "HistGBR (Selected Best Model)",
@@ -82,15 +100,52 @@ def load_explanation_validation_json() -> dict[str, Any]:
 
 
 @st.cache_resource(show_spinner=False)
+def get_api_client() -> MobilityAPIClient:
+    """Return shared FastAPI client (HTTP when MOBILITY_API_BASE_URL is set, else ASGI)."""
+    return MobilityAPIClient()
+
+
+def get_api_health() -> dict[str, Any]:
+    """Query backend health status and active DB dialect from FastAPI."""
+    return get_api_client().get_health()
+
+
+def get_api_models_df() -> pd.DataFrame:
+    """Return registered models from FastAPI `/models` as a DataFrame."""
+    payload = get_api_client().list_models()
+    return pd.DataFrame(payload.get("models", []))
+
+
+@st.cache_data(show_spinner=False, ttl=120)
 def get_day_forecast_package(target_date: str, model_key: str) -> DayForecastPackage:
-    """Compute a live, strictly origin-isolated forecast package for ``target_date``."""
-    df, _ = load_dataset_and_dates()
-    calibrator = load_calibrator()
-    model = build_selectable_model(model_key, random_seed=DEFAULT_CONFIG.random_seed)
-    return create_forecast_package_for_day(
-        full_df=df,
+    """Request & hydrate a persisted 24-hour forecast package via FastAPI `/forecasts`."""
+    payload = get_api_client().create_forecast(
         target_date=target_date,
-        model=model,
-        calibrator=calibrator,
+        model_key=model_key,
         include_actuals=True,
     )
+    return package_from_api_detail(payload)
+
+
+def create_hypothetical_scenario(
+    *,
+    base_forecast_run_id: str,
+    scenario_name: str,
+    demand_multiplier: float,
+    fleet_capacity: int,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Persist a hypothetical capacity planning stress test via FastAPI `/scenarios`."""
+    return get_api_client().create_scenario(
+        base_forecast_run_id=base_forecast_run_id,
+        scenario_name=scenario_name,
+        demand_multiplier=demand_multiplier,
+        fleet_capacity=fleet_capacity,
+        notes=notes,
+    )
+
+
+def list_persisted_forecasts(limit: int = 10) -> list[dict[str, Any]]:
+    """List recent persisted forecast runs via FastAPI `/forecasts`."""
+    payload = get_api_client().list_forecasts(limit=limit)
+    return list(payload.get("items", []))

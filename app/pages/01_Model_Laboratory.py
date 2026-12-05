@@ -11,6 +11,8 @@ from components.charts import (
     build_runtime_vs_accuracy_chart,
 )
 from components.state import (
+    APIServiceUnavailableError,
+    get_api_models_df,
     load_evaluation_summary,
     load_model_comparison_df,
     load_tuning_experiments_df,
@@ -187,3 +189,24 @@ else:
             "hypothesis": "Hypothesis",
         },
     )
+
+with st.expander("3. Live Model Registry via FastAPI `/models`"):
+    try:
+        api_models_df = get_api_models_df()
+        if not api_models_df.empty:
+            st.dataframe(
+                api_models_df[
+                    [
+                        "model_key",
+                        "model_type",
+                        "version",
+                        "holdout_mae",
+                        "holdout_rmse",
+                        "is_selected",
+                    ]
+                ],
+                width="stretch",
+                hide_index=True,
+            )
+    except APIServiceUnavailableError as exc:
+        st.warning(f"API model registry unavailable: {exc}")

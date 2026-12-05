@@ -61,3 +61,8 @@ Thumbs.db
 logs/
 tmp/
 temp/
+
+# Local development / fallback databases
+*.db
+*.sqlite
+*.sqlite3

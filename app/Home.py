@@ -8,6 +8,9 @@ import streamlit as st
 from components.charts import build_24h_forecast_chart
 from components.state import (
     MODEL_LABELS,
+    APIServiceUnavailableError,
+    create_hypothetical_scenario,
+    get_api_health,
     get_day_forecast_package,
     load_calibrator,
     load_dataset_and_dates,
@@ -78,8 +81,25 @@ with st.sidebar:
         "strictly from observations available at `23:00` on the preceding evening."
     )
 
-with st.spinner("Generating forecast and model-faithful explanations..."):
-    pkg = get_day_forecast_package(selected_date, selected_model)
+with st.spinner("Generating forecast and model-faithful explanations via FastAPI..."):
+    try:
+        pkg = get_day_forecast_package(selected_date, selected_model)
+        api_health = get_api_health()
+    except APIServiceUnavailableError as exc:
+        st.error(f"Forecast API backend unavailable: {exc}")
+        st.info(
+            "Start the FastAPI backend with `uv run python scripts/run_api.py` or unset `MOBILITY_API_BASE_URL` for in-process mode."
+        )
+        st.stop()
+
+run_meta = pkg.forecast.metadata
+with st.sidebar:
+    st.caption(
+        f"**API Backend:** `{api_health.get('status', 'unknown')}` "
+        f"(`{api_health.get('database_dialect', 'db')}`)"
+    )
+    if run_meta.get("forecast_id"):
+        st.caption(f"**Forecast Run ID:** `{str(run_meta['forecast_id'])[:8]}...`")
 
 exp = pkg.explanation
 rel = pkg.reliability
@@ -179,6 +199,12 @@ with st.expander("Engineering & Attribution Details (Technical View)"):
         f"**Forecast Origin:** `{exp.forecast_origin}` | "
         f"**Pre-test 80% Calibration Coverage:** `{rel.calibration_empirical_coverage_80:.1%}`"
     )
+    if run_meta.get("forecast_id"):
+        st.write(
+            f"**Persisted Run ID:** `{run_meta['forecast_id']}` | "
+            f"**Idempotency Key:** `{run_meta.get('idempotency_key', 'n/a')}` | "
+            f"**Deduplicated Hit:** `{run_meta.get('deduplicated', False)}`"
+        )
     if exp.reconciliation_abs_error is not None:
         st.write(
             f"**Additive Explanation Reconciliation Error:** `{exp.reconciliation_abs_error:.6f}`"
@@ -208,3 +234,38 @@ with st.expander("Engineering & Attribution Details (Technical View)"):
                 "forecast_time_availability": "Availability",
             },
         )
+
+with st.expander("Hypothetical Capacity Planning Scenario (Stress Test)"):
+    st.caption(
+        "Persists a hypothetical planning simulation via FastAPI `POST /scenarios` (`is_hypothetical = true`). "
+        "Does not modify official forecasts or historical actuals."
+    )
+    with st.form("scenario_planner_form"):
+        sc_col1, sc_col2, sc_col3 = st.columns([1.4, 1.0, 1.0])
+        sc_name = sc_col1.text_input("Scenario Name", value="Holiday Event Demand Surge (+15%)")
+        sc_mult = sc_col2.number_input(
+            "Demand Multiplier", min_value=0.25, max_value=3.0, value=1.15, step=0.05
+        )
+        sc_cap = sc_col3.number_input(
+            "Active City Fleet Capacity", min_value=100, max_value=50000, value=1200, step=50
+        )
+        submitted = st.form_submit_button("Run & Persist Capacity Stress Test")
+
+    if submitted and run_meta.get("forecast_id"):
+        try:
+            sc_result = create_hypothetical_scenario(
+                base_forecast_run_id=str(run_meta["forecast_id"]),
+                scenario_name=sc_name.strip() or "Ad-hoc Stress Test",
+                demand_multiplier=float(sc_mult),
+                fleet_capacity=int(sc_cap),
+                notes=f"Simulated in Forecast Explorer for {selected_date} ({selected_model})",
+            )
+            st.success(
+                f"Scenario `{sc_result['scenario_name']}` persisted (`{sc_result['scenario_id'][:8]}...`). "
+                f"Adjusted daily total: **{sc_result['adjusted_daily_total']:,.0f}**, "
+                f"Peak hour load: **{sc_result['adjusted_peak_demand']:,.1f}** "
+                f"(**{sc_result['capacity_utilization_pct']:.1f}%** of {sc_result['fleet_capacity']:,} active fleet)."
+            )
+            st.caption(sc_result["disclaimer"])
+        except APIServiceUnavailableError as exc:
+            st.error(f"Scenario could not be saved: {exc}")
