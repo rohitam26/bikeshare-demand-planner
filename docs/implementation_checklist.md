@@ -1,8 +1,10 @@
 # 138-Point Master Engineering, Security & Submission Checklist
 
-**Project:** Mobility Demand Modeling System — Bike-Share Demand Planner with Explainable Forecasts  
-**Repository:** `https://github.com/rohitam26/mobility-demand-modeling-system` (Private; `origin` configured, push currently blocked by remote `object-format=sha256` vs. local `sha1`)  
-**Branches:** `main` (`0258458`), `rap-assignment` (`a0988bc`+)  
+**Project:** Mobility Demand Modeling System — Bike-Share Demand Planner with Explainable Forecasts
+
+**Repository:** `https://github.com/rohitam26/mobility-demand-modeling-system` (Private; `origin` configured, push currently blocked by remote `object-format=sha256` vs. local `sha1`)
+
+**Branches:** `main` (`0258458`), `rap-assignment` (`0cf7900`+)
 
 Status definitions:
 - `VERIFIED`: Implemented and confirmed with direct test/command/file evidence.
