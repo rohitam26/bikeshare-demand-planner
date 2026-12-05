@@ -6,6 +6,7 @@ __pycache__/
 .Python
 .venv/
 venv/
+env/
 ENV/
 build/
 dist/
@@ -22,6 +23,10 @@ htmlcov/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+kaggle.json
+credentials.json
 
 # Raw & Processed Data (reproducibly acquired/generated; keep tiny samples only)
 data/raw/*
@@ -29,16 +34,30 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
-# Heavy model binaries / scratch
+# Heavy model binaries / experiment trackers / scratch
 artifacts/models/*
 !artifacts/models/.gitkeep
 *.joblib
 *.pkl
+*.pickle
 *.parquet
+*.pt
+*.pth
+*.h5
+*.safetensors
+*.onnx
+mlruns/
+wandb/
+lightning_logs/
+.tensorboard/
+.ipynb_checkpoints/
 
-# OS & IDE
+# OS, IDE & Temp
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 *.log
+logs/
+tmp/
+temp/

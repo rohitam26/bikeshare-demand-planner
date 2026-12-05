@@ -1,4 +1,4 @@
-"""Automated repository security, secret-scanning, and hygiene audit."""
+"""Automated repository security, full Git-history secret scan, and hygiene audit."""
 
 from __future__ import annotations
 
@@ -24,11 +24,24 @@ FORBIDDEN_TRACKED_SUFFIXES: tuple[str, ...] = (
     ".pfx",
     ".joblib",
     ".pkl",
+    ".pickle",
 )
+
+LOCAL_PATH_PATTERN = re.compile(r"(?:[A-Za-z]:\\\\Users\\\\|[A-Za-z]:\\\\develop\\\\)")
+
+
+def _is_forbidden_filename(rel_path: Path) -> bool:
+    if rel_path.name == ".env.example":
+        return False
+    return (
+        rel_path.name in {".env", "kaggle.json", "credentials.json"}
+        or rel_path.name.startswith(".env.")
+        or rel_path.suffix.lower() in FORBIDDEN_TRACKED_SUFFIXES
+    )
 
 
 def run_security_audit(repo_root: Path) -> int:
-    """Scan all Git-tracked files for secret patterns, forbidden files, and whitespace issues."""
+    """Scan all tracked files AND full Git commit history for secrets and hygiene issues."""
     tracked_raw = subprocess.check_output(
         ["git", "ls-files"], cwd=repo_root, text=True
     ).splitlines()
@@ -36,11 +49,7 @@ def run_security_audit(repo_root: Path) -> int:
     findings: list[str] = []
     for rel in tracked_raw:
         rel_path = Path(rel)
-        if rel_path.name != ".env.example" and (
-            rel_path.name == ".env"
-            or rel_path.name.startswith(".env.")
-            or rel_path.suffix.lower() in FORBIDDEN_TRACKED_SUFFIXES
-        ):
+        if _is_forbidden_filename(rel_path):
             findings.append(f"Forbidden tracked file: {rel}")
 
         full_path = repo_root / rel_path
@@ -52,7 +61,35 @@ def run_security_audit(repo_root: Path) -> int:
         content = full_path.read_text(encoding="utf-8", errors="ignore")
         for label, pattern in SECRET_PATTERNS:
             if pattern.search(content):
-                findings.append(f"Potential {label} detected in {rel}")
+                findings.append(f"Potential {label} detected in tracked file {rel}")
+
+        if rel_path.parts and rel_path.parts[0] in {"src", "app", "scripts"}:
+            if rel != "scripts/security_audit.py" and LOCAL_PATH_PATTERN.search(content):
+                findings.append(f"Hardcoded local Windows path detected in {rel}")
+
+    # Scan full Git commit history (files and diffs across all branches)
+    hist_files = subprocess.check_output(
+        ["git", "log", "--all", "--pretty=format:", "--name-only"],
+        cwd=repo_root,
+        text=True,
+    ).splitlines()
+    for hf in sorted({line.strip() for line in hist_files if line.strip()}):
+        if _is_forbidden_filename(Path(hf)):
+            findings.append(f"Forbidden file found in Git history: {hf}")
+
+    commits = subprocess.check_output(
+        ["git", "rev-list", "--all"], cwd=repo_root, text=True
+    ).splitlines()
+    hist_patches = subprocess.check_output(
+        ["git", "log", "--all", "-p", "--no-color"],
+        cwd=repo_root,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+    )
+    for label, pattern in SECRET_PATTERNS:
+        if pattern.search(hist_patches):
+            findings.append(f"Potential {label} detected in Git commit history")
 
     diff_check = subprocess.run(
         ["git", "diff", "--check"], cwd=repo_root, capture_output=True, text=True
@@ -67,7 +104,8 @@ def run_security_audit(repo_root: Path) -> int:
         return 1
 
     print(
-        f"SECURITY AUDIT PASSED: scanned {len(tracked_raw)} tracked files; 0 secrets or forbidden files found."
+        f"SECURITY AUDIT PASSED: scanned {len(tracked_raw)} tracked files and "
+        f"{len(commits)} commits in full Git history; 0 secrets or forbidden files found."
     )
     return 0
 
