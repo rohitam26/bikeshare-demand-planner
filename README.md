@@ -1,3 +1,5 @@
+![Mobility Demand Modeling System](docs/assets/project_banner.svg)
+
 # Mobility Demand Modeling System
 
 **Explainable 24-Hour-Ahead Bike-Share Demand Forecasting & Operational Planning**
@@ -6,24 +8,23 @@
 ![Package Manager uv](https://img.shields.io/badge/uv-locked-5A45FF)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 
-A reproducible, leakage-free bike-share demand forecasting and operations decision-support system built on the [UCI Bike Sharing hourly dataset](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset) (`17,379` rows, 2011–2012). Every evening at `23:00:00`, the system issues joint 24-hour predictions for the next day (`00:00`–`23:00`), model-faithful explanations, calibrated uncertainty intervals, and fleet-staging guidance through an interactive Streamlit dashboard.
+**What It Does:** Every evening at `23:00:00`, this system generates joint 24-hour-ahead city-wide bike-share demand forecasts (`00:00–23:00`), model-faithful explanations, calibrated 80% uncertainty bands, and fleet-staging guidance using strictly pre-origin observations from the [UCI Bike Sharing hourly dataset](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset) (`17,379` rows, 2011–2012).
 
-### Headline Verified Results (Untouched 28-Day Holdout: `2012-12-04` to `2012-12-31`)
-- **Selected Production Model (`hist_gradient_boosting`, `TUNE-C4`):** **`41.1099` MAE** / **`68.2840` RMSE** (`34.6%` lower MAE than Seasonal Naive `62.8776`, `39.0%` lower than Classical `MSTL+ARIMA` `67.3867`).
-- **Public Holiday Accuracy (`2012-12-25`):** **`35.34` MAE**, an **82.1%** reduction vs. Seasonal Naive (`197.35` MAE).
-- **Uncertainty Calibration:** **`86.42%`** out-of-sample 80% empirical prediction interval coverage (`mean width = 159.36` rentals/hr).
-- **End-to-End CPU Runtime:** **`199.46s` (`3.32 min`)** for full 28-day rolling-origin evaluation across all three model families (`30 passed` automated tests, `0` secrets).
+- **Strongest Verified Result (Untouched 28-Day Holdout `2012-12-04`..`2012-12-31`):** `HistGradientBoosting (TUNE-C4)` achieves **`41.1099` MAE** / **`68.2840` RMSE** (`34.6%` lower MAE than Seasonal Naive `62.8776`, `82.1%` lower Holiday MAE on Christmas Day `35.34` vs `197.35`), **`86.42%`** out-of-sample 80% interval coverage, and **`199.46s` (`3.32 min`)** combined 28-day CPU runtime across all three models.
+- **Dashboard & Quick Launch:** Interactive 3-page Streamlit UI (`app/Home.py`) with model switching, benchmark comparisons, and counterfactual validation checks—run locally with `uv sync --locked --dev`, `uv run python scripts/download_data.py`, and `uv run streamlit run app/Home.py`.
 
 ---
 
 ## Table of Contents
 
-- [Project Overview and Problem Statement](#project-overview-and-problem-statement)
+- [Why This Project Exists](#why-this-project-exists)
+- [Design Decisions and Non-Goals](#design-decisions-and-non-goals)
 - [Key Features](#key-features)
 - [System Architecture](#system-architecture)
 - [Forecasting Workflow](#forecasting-workflow)
 - [Model Evaluation and Selection Flow](#model-evaluation-and-selection-flow)
-- [Model Comparison Results](#model-comparison-results)
+- [Model Performance and Hardware Footprint](#model-performance-and-hardware-footprint)
+- [Visual Performance and Residual Evidence](#visual-performance-and-residual-evidence)
 - [Advanced Pre-Test Experiments](#advanced-pre-test-experiments)
 - [Explainability and Uncertainty Methodology](#explainability-and-uncertainty-methodology)
 - [Dashboard Screenshots](#dashboard-screenshots)
@@ -33,20 +34,31 @@ A reproducible, leakage-free bike-share demand forecasting and operations decisi
 - [Testing and Security](#testing-and-security)
 - [Repository Structure](#repository-structure)
 - [Reproducibility](#reproducibility)
+- [Development History](#development-history)
 - [Limitations and Future Improvements](#limitations-and-future-improvements)
 - [Demo Video](#demo-video)
 - [License and Contribution](#license-and-contribution)
 
 ---
 
-## Project Overview and Problem Statement
+## Why This Project Exists
 
-Bike-share operations coordinators must allocate fleet readiness and morning/evening redistribution shifts before midnight for the next operating day (`08:00` morning rush and `17:00–18:00` evening commute). Standard time-series benchmarks either fail sharply on public holidays or rely on target-day weather observations that are unavailable when evening schedules are set.
+Bike-share dispatchers and operations leads decide every night how to position fleet capacity and rebalancing shifts ahead of tomorrow's morning (`08:00`) and evening (`17:00–18:00`) commute peaks. Standard forecasting baselines (`t - 168h` weekly seasonal naive or univariate statistical series) fail sharply on public holidays (`197.35` MAE on Christmas Day) or smooth out rapid commuter spikes, while many academic models leak observed target-day weather measurements that operators never have at `23:00` the night before.
 
-This system solves the problem with three strict engineering guarantees:
-1. **Strict Origin Isolation:** All 24 hourly predictions for day $D$ depend solely on calendar metadata known in advance and historical observations at or before $t_0(D) = (D - 1)\ 23{:}00{:}00$.
-2. **Model-Faithful Explainability:** Explanations track the active model selector directly—grouped `TreeSHAP` for `HistGBRForecaster`, exact `t - 168h` lookup provenance for `SeasonalNaiveBaseline`, and additive seasonal/trend/ARIMA decomposition for `ClassicalMSTLArimaForecaster`.
-3. **Pre-Test Calibrated Risk Awareness:** Empirical 80% prediction intervals and forecast-time unusual-day advisories (`Normal`, `Elevated Uncertainty`, `High Uncertainty`) expose expected variance without fabricating future weather or missing data points.
+This project bridges that operational gap: accurate 24-hour predictions under strict single-origin information constraints, paired with plain-language model-faithful explanations, pre-test calibrated uncertainty bounds, and automated leakage/perturbation guardrails inside a workflow coordinators can inspect interactively.
+
+---
+
+## Design Decisions and Non-Goals
+
+| Area | Concrete Engineering Decision | Explicit Non-Goal / Boundary |
+|---|---|---|
+| **Deployment Scope** | Offline, reproducible CLI + Streamlit forecasting workbench backed by immutable CSV/Parquet artifacts | **Non-goal:** Not a live commercial dispatch API connected to real-time station telemetry or rebalancing routing trucks. |
+| **Weather Policy** | Excludes target-day UCI observed weather (`temp`, `hum`, `windspeed`, `weathersit`) at forecast origin `(D-1) 23:00` | Does **not** claim to achieve oracle accuracy using unforecasted storms; unexpected severe weather stays flagged risk. |
+| **Model Complexity** | Compares Seasonal Naive, Tuned `HistGBR`, and `MSTL(24,168)+ARIMA(2,0,1)` chronologically | Rejects multi-model blends, Ridge post-correctors, and lagged weather coupling when complexity outweighs validation gain. |
+| **Explainability** | Model-faithful `TreeSHAP`, `t-168h` lookup, and MSTL additive decomposition (`<= 1e-2` reconciliation) | **Non-causal:** Feature attributions explain model behavior and sensitivity checks; they do not prove real-world causation. |
+| **Uncertainty** | Pre-test residual `[q10, q90]` intervals (`78.51%` in-calibration -> `86.42%` holdout coverage) | Empirical intervals express historical residual uncertainty rather than mathematically guaranteed distribution-free coverage. |
+| **Fairness Audit** | Documents complete absence of PII and rider demographic columns in the 18-column UCI schema | Dataset contains city-wide aggregate counts (`cnt`) only; individual or neighborhood demographic equity cannot be measured. |
 
 ---
 
@@ -132,18 +144,51 @@ flowchart TD
 
 ---
 
-## Model Comparison Results
+## Model Performance and Hardware Footprint
 
-Untouched 28-day daily-refit holdout (`2012-12-04` to `2012-12-31`, `670` observed ground-truth hours across `672` hourly slots; source: [`reports/model_comparison.csv`](reports/model_comparison.csv) & [`reports/evaluation_summary.json`](reports/evaluation_summary.json)):
+### Untouched 28-Day Holdout Benchmark (`2012-12-04` to `2012-12-31`)
 
-| Model | Family | Overall MAE | Overall RMSE | Bias (`pred - actual`) | Holiday MAE (`2012-12-25`) | Wall Runtime (s) | Selected |
-|---|---|---:|---:|---:|---:|---:|:---:|
-| **`hist_gradient_boosting`** (`TUNE-C4`) | Feature-Based ML | **41.1099** | **68.2840** | **+10.79** | **35.34** | 94.81 | **Yes** |
-| `seasonal_naive_weekly` (`t - 168h`) | Seasonal Baseline | 62.8776 | 110.1835 | +35.46 | 197.35 | 2.00 | No |
-| `classical_mstl_arima` (`MSTL(24,168)+ARIMA(2,0,1)`) | Classical Time-Series | 67.3867 | 101.3570 | +40.02 | 188.67 | 65.65 | No |
+Evaluated strictly with daily rolling refits (`refit_every_n_days=1`) across `670` observed hourly slots out of `672` predicted hours ([`reports/model_comparison.csv`](reports/model_comparison.csv), [`reports/evaluation_summary.json`](reports/evaluation_summary.json)):
 
-- **Total Evaluation Wall Runtime:** `199.46s` (`3.32` minutes on CPU, Python `3.12.16`).
-- **Pre-Test Hyperparameter Selection ([`experiments/results/tuning_summary.json`](experiments/results/tuning_summary.json)):** `365`-day rolling history, lags `[24, 168, 336]` + origin-safe rolling stats, `max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5` (validation MAE `56.1364` on `2012-11-06..2012-12-03`). See [`docs/EVALUATION.md`](docs/EVALUATION.md).
+| Model | Overall MAE | Overall RMSE | Peak Hours MAE (`08,17,18`) | Holiday MAE (`2012-12-25`) | Train Time (s) | Infer Time (s) | Total Wall Time (s) | Decision |
+|---|---:|---:|---:|---:|---:|---:|---:|:---:|
+| **`hist_gradient_boosting`** (`TUNE-C4`) | **41.1099** | **68.2840** | **84.17** | **35.34** | 91.94 | 2.51 | 94.81 | **Selected** |
+| `seasonal_naive_weekly` (`t - 168h`) | 62.8776 | 110.1835 | 134.58 | 197.35 | 0.02 | 1.58 | 2.00 | Baseline |
+| `classical_mstl_arima` (`MSTL(24,168)+ARIMA`) | 67.3867 | 101.3570 | 129.24 | 188.67 | 65.04 | 0.25 | 65.65 | Benchmark |
+
+### Measured Hardware & Resource Footprint (CPU-Only)
+- **Compute Hardware:** Evaluated entirely on CPU (`Python 3.12.16`, `Windows-10` Intel64, zero GPU/VRAM required).
+- **Combined 28-Day Pipeline Runtime:** **`199.46s` (`3.32` minutes)** including all three 28-day daily-refit backtests, residual calibrator fitting, and artifact serialization (`< 600s` operational budget).
+- **Pre-Test Hyperparameter Selection ([`experiments/results/tuning_summary.json`](experiments/results/tuning_summary.json)):** `365`-day rolling window, lags `[24, 168, 336]` + origin-safe rolling stats, `max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5` (`56.1364` validation MAE on `2012-11-06..2012-12-03`).
+- **Disk Footprint:** Raw hourly dataset `data/raw/hour.csv` (`1.10 MB`), 28-day holdout predictions `artifacts/evaluation/test_predictions_28d.parquet` (`35.4 KB`), and pre-test calibrator `artifacts/evaluation/pretest_residual_calibrator.joblib` (`1.0 KB`). See [`docs/EVALUATION.md`](docs/EVALUATION.md) & [`docs/OPERATIONAL_READINESS.md`](docs/OPERATIONAL_READINESS.md).
+
+---
+
+## Visual Performance and Residual Evidence
+
+All three figures below are generated reproducibly by [`scripts/generate_comparison_visuals.py`](scripts/generate_comparison_visuals.py) directly from stored evaluation artifacts (`test_predictions_28d.parquet`, `pretest_residual_calibrator.joblib`, `model_comparison.csv`, `evaluation_summary.json`, `residual_analysis.json`):
+
+![Holdout Forecasts and 80 Percent Intervals](reports/figures/05_holdout_forecast_and_intervals.png)
+*Actual vs. `HistGradientBoosting` vs. `Seasonal Naive` (`t - 168h`) with 80% pre-test prediction bands across a normal work/weekend week (`Dec 10–16`) and Christmas week (`Dec 22–28`), showing the 82.1% MAE improvement on Christmas Day (`35.34` vs `197.35`).*
+
+![Holdout Accuracy and Runtime Comparison](reports/figures/06_model_accuracy_and_runtime.png)
+*Left: Overall MAE/RMSE, Peak-Hour (`08, 17, 18`) MAE, and Holiday MAE across all three models. Right: Total 28-day daily-refit CPU runtime (`199.46s` combined pipeline).*
+
+![Residual Distribution Hourly Profile and Peak Regimes](reports/figures/07_residual_and_peak_diagnostics.png)
+*Holdout residual diagnostics (`n = 670`): residual distribution (`mean bias = +10.79`), error concentration at commute peaks (`08:00`, `17:00`, `18:00`), and underprediction asymmetry in high-demand hours (`>= q75`, `64.1%` underprediction rate).*
+
+<details>
+<summary>Residual Diagnostics & Error Breakdown (In-Sample vs. Out-of-Sample & Temporal Shift)</summary>
+
+- **In-Sample vs. Out-of-Sample Clarification ([`docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md`](docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md)):**
+  - `21.5514` MAE (`RMSE 32.6102`, `n = 8,710`) in `reports/advanced_experiments/residual_analysis.json` is **strictly in-sample training fit** (`predict(X_tr)`) on the `365`-day window ending at `2012-11-05 23:00:00`—not chronological out-of-fold error. Out-of-sample generalization remains consistent across Fold 1 (`49.9149`), Fold 2 (`56.1364`), and holdout (`41.1099`).
+- **Adversarial Validation (`ROC-AUC = 1.0`) Clarification ([`docs/DATA_QUALITY_AUDIT.md`](docs/DATA_QUALITY_AUDIT.md)):**
+  - Classifying pre-test (`n = 16,385`) vs. December holdout (`n = 670`) on forecast-origin features yields 5-fold ROC-AUC `1.0000` deterministically from calendar indices (`day_of_year = 0.48644`, `yr = 0.00998`, `doy_sin = 0.00013`) isolating December 2012 (`yr=1`, `day_of_year >= 339`) and winter cooling (`temp` `0.5041 -> 0.3184`) with **zero target leakage**.
+- **Segmented Error Highlights (`residual_analysis.json`):**
+  - Severe post-hoc weather (`weathersit = 3`): MAE `95.30`, `+90.50` overprediction bias (`84.06%` overpred) due to withheld target-day weather.
+  - Top 3 single-hour errors occur on Christmas Eve (`2012-12-24`, encoded `workingday=1, holiday=0`): `405.42` (`17:00`), `394.92` (`08:00`), and `369.32` (`18:00`).
+
+</details>
 
 ---
 
@@ -162,25 +207,20 @@ After completing the holdout evaluation, eight controlled diagnostic experiments
 | `EXP-36-EQBLEND` | Equal-Weight Blend | Equal average (`0.33` HistGBR + `0.33` Naive + `0.33` MSTL) | `52.6211` | `63.6099` | `98.9805` | Rejected (pulled down by weaker baselines) |
 | `EXP-36-OPTBLEND` | Optimized Blend | Fold-1 simplex blend (`0.75 HistGBR + 0.25 MSTL`) | `47.9428` | `57.6540` | `90.8518` | Rejected (improved Fold 1, degraded out-of-fold on Fold 2) |
 
-Why `HistGBR (TUNE-C4)` was retained: every blending, residual-correction, interaction, peak-weighting, and quantile variant degraded Fold 2 RMSE or overall MAE, while `EXP-33-HISTWX` gained only `~1.0` MAE on pre-test folds at the cost of a `+70%` runtime increase (`24.46s` vs `14.41s`), flat Fold 2 RMSE (`89.97` vs `89.85`), and brittle coupling to historical weather telemetry.
+Why `HistGBR (TUNE-C4)` was retained: blending, residual-correction, interaction, peak-weighting, and quantile variants degraded Fold 2 RMSE or overall MAE, while `EXP-33-HISTWX` gained only `~1.0` MAE on pre-test folds at the cost of `+70%` runtime (`24.46s` vs `14.41s`), flat Fold 2 RMSE (`89.97` vs `89.85`), and brittle dependence on historical weather telemetry.
 
 <details>
-<summary>Detailed Pre-Test Experiment Metrics, Residual Diagnostics & Temporal Shift Clarification</summary>
+<summary>Detailed Pre-Test Experiment Metrics, Runtimes & Complete Diagnostic Reports</summary>
 
-- **Full Experiment Table & Runtime (`reports/advanced_experiments/advanced_experiments.json`):**
-  - `EXP-BASE-C4`: Fold 1 RMSE `83.9964`, Fold 2 Peak MAE `114.8635`, Underprediction `52.84%`, Runtime `14.41s`.
-  - `EXP-33-CAL`: Fold 1 RMSE `86.1112`, Fold 2 Peak MAE `119.0630`, Underprediction `53.28%`, Runtime `16.52s`.
-  - `EXP-33-HISTWX`: Fold 1 RMSE `82.8638`, Fold 2 Peak MAE `114.7667`, Underprediction `49.10%`, Runtime `24.46s`.
-  - `EXP-34-RESCORR`: Fold 2 Peak MAE `115.8899`, Underprediction `54.48%`, Runtime `20.22s`.
-  - `EXP-35-PEAKW2`: Fold 2 Peak MAE `122.0863`, Underprediction `56.12%`, Runtime `13.70s`.
-  - `EXP-35-Q60`: Fold 2 Peak MAE `121.3046`, Underprediction `37.91%`, Runtime `13.11s`.
-  - `EXP-36-EQBLEND`: Fold 1 RMSE `87.1664`, Fold 2 Peak MAE `122.3481`, Underprediction `38.81%`, Runtime `72.31s`.
-  - `EXP-36-OPTBLEND`: Fold 1 RMSE `80.8130`, Fold 2 Peak MAE `117.6315`, Underprediction `41.19%`, Runtime `72.31s`.
-- **In-Sample vs. Out-of-Sample Clarification ([`docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md`](docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md)):**
-  - `21.5514` MAE (`RMSE 32.6102`, `n = 8,710`) reported in `reports/advanced_experiments/residual_analysis.json` is **strictly in-sample training fit** (`predict(X_tr)`) on the `365`-day window ending at `2012-11-05 23:00:00`—not chronological out-of-fold error. Out-of-sample generalization remains consistent across Fold 1 (`49.9149`), Fold 2 (`56.1364`), and holdout (`41.1099`).
-- **Adversarial Validation (`ROC-AUC = 1.0`) Clarification ([`docs/DATA_QUALITY_AUDIT.md`](docs/DATA_QUALITY_AUDIT.md)):**
-  - Classifying pre-test (`n = 16,385`) vs. December holdout (`n = 670`) on forecast-origin features yields 5-fold ROC-AUC `1.0000` purely from calendar indices (`day_of_year = 0.48644`, `yr = 0.00998`, `doy_sin = 0.00013`) isolating December 2012 (`yr=1`, `day_of_year >= 339`) and winter cooling (`temp` `0.5041 -> 0.3184`) with **zero target leakage**.
-- **Complete Write-Up:** [`docs/ADVANCED_MODEL_IMPROVEMENTS.md`](docs/ADVANCED_MODEL_IMPROVEMENTS.md).
+- `EXP-BASE-C4`: Fold 1 RMSE `83.9964`, Fold 2 Peak MAE `114.8635`, Underprediction `52.84%`, Runtime `14.41s`.
+- `EXP-33-CAL`: Fold 1 RMSE `86.1112`, Fold 2 Peak MAE `119.0630`, Underprediction `53.28%`, Runtime `16.52s`.
+- `EXP-33-HISTWX`: Fold 1 RMSE `82.8638`, Fold 2 Peak MAE `114.7667`, Underprediction `49.10%`, Runtime `24.46s`.
+- `EXP-34-RESCORR`: Fold 2 Peak MAE `115.8899`, Underprediction `54.48%`, Runtime `20.22s`.
+- `EXP-35-PEAKW2`: Fold 2 Peak MAE `122.0863`, Underprediction `56.12%`, Runtime `13.70s`.
+- `EXP-35-Q60`: Fold 2 Peak MAE `121.3046`, Underprediction `37.91%`, Runtime `13.11s`.
+- `EXP-36-EQBLEND`: Fold 1 RMSE `87.1664`, Fold 2 Peak MAE `122.3481`, Underprediction `38.81%`, Runtime `72.31s`.
+- `EXP-36-OPTBLEND`: Fold 1 RMSE `80.8130`, Fold 2 Peak MAE `117.6315`, Underprediction `41.19%`, Runtime `72.31s`.
+- **Full Audit Suite:** [`docs/ADVANCED_MODEL_IMPROVEMENTS.md`](docs/ADVANCED_MODEL_IMPROVEMENTS.md), [`docs/DATA_QUALITY_AUDIT.md`](docs/DATA_QUALITY_AUDIT.md), [`docs/DRIFT_MONITORING.md`](docs/DRIFT_MONITORING.md), and [`reports/advanced_experiments/advanced_experiments.csv`](reports/advanced_experiments/advanced_experiments.csv).
 
 </details>
 
@@ -196,10 +236,10 @@ Why `HistGBR (TUNE-C4)` was retained: every blending, residual-correction, inter
 - **Perturbation Validation ([`reports/explanation_validation.json`](reports/explanation_validation.json)):** Across `27` checks on `2012-12-04`, `2012-12-14`, `2012-12-25`, and `2012-12-31`: **`14 PASS`**, **`8 FAIL`**, **`1 INCONCLUSIVE`**, **`4 INVALID_TEST`** (`63.6%` valid conclusive pass rate; calendar holiday counterfactuals `3/3`, `100%`).
 
 <details>
-<summary>Extended Explainability Design & Perturbation Audit Breakdown</summary>
+<summary>Extended Explainability Methodology & Perturbation Validation Details</summary>
 
-- **Why Perturbation Categories Are Separated:** History-consistent checks rebuild all dependent lags (`lag_24h`, `lag_168h`, `lag_336h`) and rolling statistics via `build_features` so tree predictors do not receive inconsistent lag tuples. Isolated single-column probes are explicitly flagged `INVALID_TEST` (`4` checks) rather than hidden.
-- **Detailed Methodology:** [`docs/explanation_method_writeup.md`](docs/explanation_method_writeup.md) and [`docs/EXPLANATION_VALIDATION.md`](docs/EXPLANATION_VALIDATION.md).
+- **History-Consistent Counterfactuals:** Perturbation checks rebuild dependent lags (`lag_24h`, `lag_168h`, `lag_336h`) and rolling statistics via `build_features` so tree predictors do not receive inconsistent lag tuples. Diagnostic isolated column checks are classified separately as `INVALID_TEST` (`4` checks).
+- **Full Documentation:** [`docs/explanation_method_writeup.md`](docs/explanation_method_writeup.md) and [`docs/EXPLANATION_VALIDATION.md`](docs/EXPLANATION_VALIDATION.md).
 
 </details>
 
@@ -222,6 +262,8 @@ All three views below were captured from the live Streamlit application (`app/Ho
 
 ## Installation and Execution
 
+*Note: Local terminal recording tools (`vhs`, `asciinema`, `svg-term`) are not installed in this environment; all verified CLI commands below are copy-pasteable directly.*
+
 ### Prerequisites
 - Python `3.12` (verified locally on `3.12.16`)
 - [`uv`](https://docs.astral.sh/uv/) package manager
@@ -233,14 +275,14 @@ Installs exact pinned runtime and development dependencies from `uv.lock` into a
 uv sync --locked --dev
 ```
 
-Optional: copy `.env.example` to `.env` if overriding default paths or seed (`MOBILITY_RANDOM_SEED=42`):
+Optional: copy `.env.example` to `.env` if overriding default paths or random seed (`MOBILITY_RANDOM_SEED=42`):
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
 ### 2. Launch the Interactive Dashboard
-Starts the 3-page Streamlit operational interface (`app/Home.py` and `app/pages/`) using precomputed artifacts and on-demand day-ahead origin predictions:
+Starts the 3-page Streamlit operational interface (`app/Home.py` and `app/pages/`):
 
 ```powershell
 uv run streamlit run app/Home.py
@@ -254,19 +296,24 @@ uv run python scripts/run_evaluation.py
 ```
 
 <details>
-<summary>Extended CLI Scripts (EDA, Tuning, Explanation Validation, Advanced Diagnostics & Troubleshooting)</summary>
+<summary>Extended CLI Scripts (EDA, Tuning, Figures, Diagnostics & Troubleshooting)</summary>
 
-Generate EDA summaries and diagnostic figures in `reports/figures/`:
+Generate EDA summaries and baseline plots in `reports/figures/`:
 ```powershell
 uv run python scripts/run_eda.py
 ```
 
-Run the 14 chronological pre-test tuning configurations (`2012-11-06..2012-12-03`):
+Regenerate comparison, prediction interval, and residual figures (`05..07` in `reports/figures/`):
+```powershell
+uv run python scripts/generate_comparison_visuals.py
+```
+
+Run the 14 chronological pre-test tuning runs (`2012-11-06..2012-12-03`):
 ```powershell
 uv run python scripts/run_tuning.py
 ```
 
-Run counterfactual perturbation validation across sample normal and holiday dates:
+Run counterfactual perturbation validation across normal and holiday sample dates:
 ```powershell
 uv run python scripts/run_explanation_validation.py
 ```
@@ -333,18 +380,17 @@ uv run python scripts/security_audit.py
 ```
 
 <details>
-<summary>Verified QA Results, CI Configuration & Submission Checklists</summary>
+<summary>Full QA Results, CI Workflow & Audited Readiness Checklists</summary>
 
-- **Verified Local & Clean-Clone QA Results:**
+- **Verified Local, Clean-Clone & Remote CI Results:**
   - `uv run ruff check .` -> `All checks passed!`
-  - `uv run ruff format --check .` -> `87 files already formatted`
+  - `uv run ruff format --check .` -> formatted cleanly
   - `uv pip check` -> `Checked 65 packages`, `All installed packages are compatible`
-  - `uv run python scripts/security_audit.py` -> Passed across `117` tracked files (`0` secrets or forbidden raw binaries/env files)
-  - `uv run pytest` -> `30 passed` (verified locally and inside an isolated temporary clean clone using `uv sync --locked --dev`)
-- **CI Workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Least-privilege `permissions: contents: read`; runs `uv sync --locked --dev`, `ruff check .`, `ruff format --check .`, package import smoke check, and `pytest` on `push` (`main`, `rap-assignment`) and `pull_request` (`main`). Note: remote GitHub Actions execution is pending resolution of the remote SHA-256 vs. local SHA-1 repository format blocker.
+  - `uv run python scripts/security_audit.py` -> `0` secrets or forbidden files across full Git history
+  - `uv run pytest` -> `30 passed` locally, inside an isolated temporary clean clone (`uv sync --locked --dev`), and in GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml) with `permissions: contents: read`)
 - **Audit Checklists:**
-  - Original Engineering Checklist ([`docs/implementation_checklist.md`](docs/implementation_checklist.md)): `138` items (`118 VERIFIED`, `14 BLOCKED` on remote GitHub setup/push/PR/CI, `1 IMPLEMENTED`, `5 NOT STARTED`).
-  - Phase 4 ML Readiness Checklist ([`docs/ADDITIONAL_ML_CHECKLIST.md`](docs/ADDITIONAL_ML_CHECKLIST.md)): `20` items (`19 VERIFIED`, `1 BLOCKED` on remote GitHub SHA-256 push).
+  - Original Engineering Checklist ([`docs/implementation_checklist.md`](docs/implementation_checklist.md)): `138` items (`118 VERIFIED`, `14 BLOCKED` recorded prior to GitHub SHA-1 push/CI sync, `1 IMPLEMENTED`, `5 NOT STARTED`).
+  - Phase 4 ML Readiness Checklist ([`docs/ADDITIONAL_ML_CHECKLIST.md`](docs/ADDITIONAL_ML_CHECKLIST.md)): `20` items (`19 VERIFIED`, `1 BLOCKED` recorded prior to GitHub SHA-1 publish).
 
 </details>
 
@@ -355,9 +401,9 @@ uv run python scripts/security_audit.py
 ```text
 ├── app/                         # Streamlit 3-page dashboard (Home.py, Model Laboratory, Trust Center) and chart/state helpers
 ├── artifacts/                   # Pre-test residual calibrator (.joblib), 28-day predictions (.parquet), and model placeholders
-├── docs/                        # Architecture, leakage contract, audit reports, checklists, risk register, and demo script
-├── reports/                     # Validation JSONs, EDA plots, 28-day comparison tables, screenshots, and Phase 3 outputs
-├── scripts/                     # CLI entry points for data download/validation, EDA, tuning, evaluation, experiments, and audit
+├── docs/                        # Architecture, development history, audit reports, checklists, risk register, and demo script
+├── reports/                     # Validation JSONs, EDA & comparison plots, screenshots, and Phase 3 experiment outputs
+├── scripts/                     # CLI entry points for data download/validation, EDA, tuning, evaluation, plotting, and audit
 ├── src/mobility_demand/         # Core installable package (data, features, models, forecasting, explainability, uncertainty, advisor)
 ├── tests/                       # Automated unit, leakage, explainability/uncertainty, and Streamlit AppTest integration suites
 └── .github/                     # Least-privilege GitHub Actions CI workflow (ci.yml)
@@ -388,6 +434,20 @@ uv run python scripts/security_audit.py
 
 ---
 
+## Development History
+
+All milestones were built incrementally and preserved without squashing or rewriting Git history across six stages:
+1. **Foundation & Data Engineering** ([`0258458`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/025845838382fe01dbadcfc3b0086a7e4bbe9029)–[`786dcca`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/786dcca62ba3ea56ed4a7b55dd5c2e96c67b6a82)): Package scaffold, `uv.lock`, UCI ingestion & gap checks, and `(D-1) 23:00` origin contract.
+2. **Forecasting & Matrix Optimization** ([`f38ba66`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/f38ba667f107480b3a6eaf55e742f90ce6e4678c)–[`a3e56c4`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/a3e56c47bf4c2d921c8bc7df2d4d71af735207e8)): Three model families and linear-time causal feature construction.
+3. **Evaluation, Explainability & Uncertainty** ([`5bd5eb0`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/5bd5eb0eaadf1a544bd4f5cb7f796e1d584d0d53), [`505431d`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/505431d5adeba0949f9019b515693d0c7297dcde), [`90e21ca`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/90e21cace9d051ec46b6c8c7250dba25c65692c8), [`6d33360`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/6d333609f0f9fc25f74337ae36a9ae308c3d1e90)): 14 pre-test tuning trials, 28-day holdout comparison, TreeSHAP/perturbation remediation, and 86.42% interval coverage.
+4. **Interactive Streamlit Application** ([`2fa103b`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/2fa103bfcf0149a405b4ebf7e74ea8c1bbf5037f), [`e0f5710`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/e0f5710c35da65af9899d21990a75a5107264ff9), [`178538e`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/178538e333eda84472f0eb48fec53c70d8cbc21b)): 3-page dashboard with automated `AppTest` verification.
+5. **Advanced Pre-Test Experiments & ML Audit** ([`d01a7c9`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/d01a7c9bb800ee7d9cfa58993bb6bf497e7fbc08)–[`43881bf`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/43881bfd08b43d794813fb466460539999fd479c)): Adversarial validation, residual segmentation, 8 Fold 1/Fold 2 ablations, and readiness documentation.
+6. **Quality, Security & Presentation** ([`24787d4`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/24787d4069bed1ff40daaa6b61a5b215f2664f37), [`f79f10c`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/f79f10ceb62449ef4f0242944f7c313c38967da5), [`a0988bc`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/a0988bc31f540a5ae62abe09c2ee47ec0f0b0a19), [`0cf7900`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/0cf79008a1989979819e2641c66cf015fff25aab), [`185529b`](https://github.com/rohitam26/mobility-demand-modeling-system/commit/185529b2174b00d7c1c898282f58e811515336cf)): CI least-privilege scoping, full-history security audit, screenshots, checklists, and README polish.
+
+See the complete commit-by-commit log in [`docs/DEVELOPMENT_HISTORY.md`](docs/DEVELOPMENT_HISTORY.md).
+
+---
+
 ## Limitations and Future Improvements
 
 - **Target Weather Exclusion:** Observed UCI weather (`temp`, `hum`, `windspeed`, `weathersit`) is intentionally omitted at origin `(D-1) 23:00:00`; severe unpredicted December storms (`weathersit=3`) degrade MAE to `95.30` with `+90.50` bias. Future production integration should ingest genuine *forecasted* 24h numerical weather feeds under strict `KNOWN_AT_ORIGIN_FORECAST` contracts.
@@ -399,7 +459,7 @@ uv run python scripts/security_audit.py
 
 ## Demo Video
 
-- **Live Walkthrough Script:** [`docs/demo_script.md`](docs/demo_script.md) (normal working day, live model switch, public holiday comparison, and leakage guarantee).
+- **Required Live Walkthrough Script:** [`docs/demo_script.md`](docs/demo_script.md) covering normal day, predicted vs. actual, baseline switching, public holiday comparison, model comparison, explanation & perturbation validation, and leakage guarantees.
 - **Demo Video Status:** _Pending user recording — no demo URL has been supplied yet._
 
 ---
@@ -407,5 +467,4 @@ uv run python scripts/security_audit.py
 ## License and Contribution
 
 - **License:** Distributed under the [MIT License](LICENSE).
-- **Development Workflow:** Development is tracked on branch `rap-assignment` targeting `main` via pull request, gated locally by `ruff check .`, `ruff format --check .`, `pytest`, and `scripts/security_audit.py`.
-- **Publishing Note:** Remote push from local `sha1` history to `origin` is currently blocked by the empty GitHub repository advertising `object-format=sha256` (logged as `RSK-05` in [`docs/RISK_REGISTER.md`](docs/RISK_REGISTER.md)).
+- **Development Workflow:** Features are developed on `rap-assignment` and integrated into `main` via pull request with preserved commit history, gated by [`ci.yml`](.github/workflows/ci.yml) (`ruff check .`, `ruff format --check .`, `pytest`, and `scripts/security_audit.py`).
