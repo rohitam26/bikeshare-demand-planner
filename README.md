@@ -23,7 +23,7 @@
 - [Forecasting Evidence Gallery](#forecasting-evidence-gallery)
 - [What We Tried, What Failed, and What We Kept](#what-we-tried-what-failed-and-what-we-kept)
 - [Design Decisions and Non-Goals](#design-decisions-and-non-goals)
-- [System Architecture and Evaluation Flow](#system-architecture-and-evaluation-flow)
+- [System Design and Architecture](#system-design-and-architecture)
 - [Dashboard Screenshots](#dashboard-screenshots)
 - [Reproducibility Command Center](#reproducibility-command-center)
 - [Data Leakage Prevention](#data-leakage-prevention)
@@ -163,54 +163,82 @@ All four figures below are generated reproducibly by [`scripts/generate_comparis
 
 ---
 
-## System Architecture and Evaluation Flow
+## System Design and Architecture
+
+The implemented architecture strictly separates **offline tuning/evaluation (`scripts/run_tuning.py`, `run_evaluation.py`)** from **runtime single-day serving (`prediction_service.py`)** and **Streamlit UI presentation (`app/`)**, grounded in actual code paths:
+- Full as-built architecture specification: [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md)
+- Chronological build history: [`docs/DEVELOPMENT_HISTORY.md`](docs/DEVELOPMENT_HISTORY.md)
+- Forecasting & validation methodology: [`docs/methodology.md`](docs/methodology.md)
+
+### High-Level As-Built Architecture
 
 ```mermaid
-flowchart LR
-    Raw["UCI Dataset<br/>data/raw/hour.csv"] --> Val["Data Loader & Validator<br/>data/loader.py & validation.py"]
-    Val --> Splits["Chronological Splits<br/>forecasting/splits.py"]
-    Splits --> Contract["Origin Contract t0 = (D-1) 23:00<br/>features/contract.py"]
-    Contract --> Feat["Gap-Safe Feature Builder<br/>features/builder.py"]
-    Feat --> Models["Forecasting Models<br/>SeasonalNaive | HistGBR | MSTL+ARIMA"]
-    Models --> Eval["Rolling 24h Evaluator<br/>forecasting/rolling_origin.py"]
-    Models --> Svc["Unified Forecast Service<br/>forecasting/prediction_service.py"]
-    Splits --> Cal["Pre-Test Residual Calibrator<br/>uncertainty/calibrator.py"]
-    Svc --> Exp["Model-Faithful Explainer<br/>explainability/"]
-    Exp --> Pert["Perturbation Validator<br/>explainability/validation.py"]
-    Svc --> Adv["Operator Advisor<br/>recommendations/operator_advisor.py"]
-    Cal --> Svc
-    Eval --> UI["Streamlit Dashboard<br/>app/Home.py & app/pages/"]
-    Svc --> UI
-    Pert --> UI
+flowchart TB
+    subgraph Ingest["Data Ingestion & Chronological Splits"]
+        Raw["data/raw/hour.csv"] --> Loader["data/loader.py & validation.py"]
+        Loader --> Splits["forecasting/splits.py<br/>pre_test_df vs 28d Holdout"]
+    end
+
+    subgraph Offline["Offline Tuning, Calibration & 28d Holdout"]
+        Splits -->|"pre_test <= 2012-12-03"| Tune["scripts/run_tuning.py (TUNE-C4)<br/>+ ResidualCalibrator.fit()"]
+        Splits -->|"test 2012-12-04..12-31"| Eval["scripts/run_evaluation.py<br/>rolling_origin.py + metrics.py"]
+        Tune -->|"tuning_summary.json"| Eval
+        Eval --> Artifacts["artifacts/evaluation/ & reports/"]
+    end
+
+    subgraph Runtime["Runtime Single-Day Forecast Service (prediction_service.py)"]
+        Splits --> Gate["features/contract.py<br/>origin = (D-1) 23:00:00"]
+        Gate --> Feat["features/builder.py & calendar.py"]
+        Feat --> Models["HistGBR | SeasonalNaive | MSTL+ARIMA"]
+        Models --> XAI["explainability/<br/>TreeSHAP / Lookup / MSTL"]
+        Models --> Cal["uncertainty/calibrator.py<br/>80% Intervals + Alerts"]
+        XAI --> Pert["validation.py (HistGBR probes)"]
+        XAI --> Adv["recommendations/operator_advisor.py"]
+        Cal --> Adv
+    end
+
+    subgraph UI["Streamlit Presentation (app/)"]
+        State["components/state.py & charts.py"]
+        Pages["Home.py | 01_Model_Laboratory.py | 02_Explanation_and_Trust.py"]
+        State --> Pages
+    end
+
+    Artifacts --> State
+    Runtime -->|"DayForecastPackage"| State
 ```
 
-<details>
-<summary>Forecast Generation Sequence & Model Selection Flow Diagrams (Mermaid)</summary>
+### Runtime Forecast Generation Sequence
 
 ```mermaid
 sequenceDiagram
-    participant UI as Streamlit UI / CLI Script
-    participant Svc as prediction_service
-    participant Split as splits & contract
-    participant Model as Selected Forecaster
-    participant Exp as explainability
+    actor Ops as Operations Coordinator
+    participant UI as app/Home.py
+    participant State as components/state.py
+    participant Svc as prediction_service.py
+    participant Contract as splits & contract.py
+    participant Model as Selected BaseForecaster
+    participant XAI as explainability/
     participant Cal as ResidualCalibrator
-    participant Adv as operator_advisor
+    participant Adv as operator_advisor.py
 
-    UI->>Svc: create_forecast_package_for_day(df, target_date, model)
-    Svc->>Split: get_forecast_origin(target_date) -> (D-1) 23:00:00
-    Svc->>Svc: slice history where timestamp <= forecast_origin
-    Svc->>Model: fit(history, forecast_origin)
-    Svc->>Model: predict_day(history, target_date, forecast_origin)
+    Ops->>UI: Select target_date & model_key
+    UI->>State: get_day_forecast_package(target_date, model_key)
+    State->>Svc: create_forecast_package_for_day(df, target_date, model, calibrator)
+    Svc->>Contract: get_forecast_origin(target_date) -> (D-1) 23:00:00
+    Svc->>Svc: Slice history <= origin (target actuals & weather excluded)
+    Svc->>Model: fit(history, origin) & predict_day(history, target_date, origin)
     Model-->>Svc: ForecastOutput (24 hourly predictions)
-    Svc->>Exp: generate_model_explanation(model, forecast, history, target_date)
-    Exp-->>Svc: DailyForecastExplanation (SHAP / Lookup / Decomposition)
-    Svc->>Cal: assess_target_day(forecast, history, target_date)
-    Cal-->>Svc: DayReliabilityAssessment (80% intervals + alerts)
-    Svc->>Adv: generate_operational_recommendations(forecast, reliability)
-    Adv-->>Svc: OperationalRecommendation (peak windows + staffing plan)
-    Svc-->>UI: DayForecastPackage
+    Svc->>XAI: generate_model_explanation(model, forecast, history, target_date)
+    XAI-->>Svc: DailyForecastExplanation (TreeSHAP / Lookup / MSTL)
+    Svc->>Cal: assess_target_day(history, target_date, origin, predictions)
+    Cal-->>Svc: DayReliabilityAssessment (80% intervals + unusual-day alert)
+    Svc->>Adv: generate_operational_recommendations(predictions, explanation, reliability)
+    Adv-->>Svc: OperationalRecommendation (aggregate staging plan)
+    Svc-->>UI: DayForecastPackage (actual_hourly joined post-hoc if historical)
 ```
+
+<details>
+<summary>Model Evaluation Flow & Architecture Deep-Dive Links (Mermaid)</summary>
 
 ```mermaid
 flowchart TD
@@ -226,7 +254,7 @@ flowchart TD
     FinalEval --> Counterfactual["Perturbation Explanation Validation (27 checks)"]
 ```
 
-Detailed module boundaries are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+See [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) for all 6 system architecture diagrams, artifact mappings, security boundaries, and failure-handling behavior.
 
 </details>
 
