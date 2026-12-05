@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Annotated
 
@@ -15,6 +16,9 @@ from mobility_demand.api.schemas import (
     ForecastListResponse,
     HealthResponse,
     ModelCatalogResponse,
+    PerturbationRequest,
+    PerturbationValidationResponse,
+    ScenarioListResponse,
     ScenarioResponse,
 )
 from mobility_demand.api.service import (
@@ -24,6 +28,7 @@ from mobility_demand.api.service import (
 )
 from mobility_demand.features.contract import LeakageError
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -124,6 +129,45 @@ def get_forecast_explanations(
         return service.get_explanations(forecast_id)
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/forecasts/{forecast_id}/perturbations",
+    response_model=PerturbationValidationResponse,
+    tags=["Explanations"],
+)
+def run_forecast_perturbations(
+    forecast_id: str,
+    payload: PerturbationRequest,
+    service: ServiceDep,
+) -> PerturbationValidationResponse:
+    """Run history-consistent model-specific counterfactual perturbations strictly prior to origin."""
+    try:
+        return service.run_perturbations(forecast_id, payload)
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidForecastRequestError, LeakageError, ValueError) as exc:
+        logger.warning("Rejected invalid perturbation on %s: %s", forecast_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/scenarios",
+    response_model=ScenarioListResponse,
+    tags=["Planning Scenarios"],
+)
+def list_planning_scenarios(
+    service: ServiceDep,
+    base_forecast_run_id: Annotated[
+        str | None, Query(description="Filter scenarios by base forecast run ID")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ScenarioListResponse:
+    """List persisted hypothetical planning scenarios ordered newest-first."""
+    return service.list_scenarios(base_forecast_run_id=base_forecast_run_id, limit=limit)
 
 
 @router.post(

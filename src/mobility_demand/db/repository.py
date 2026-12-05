@@ -190,6 +190,9 @@ class ForecastRepository:
                 calibration_coverage_80=rel.calibration_empirical_coverage_80,
                 predicted_daily_total=exp.predicted_daily_total,
                 comparable_reference_total=exp.comparable_reference_total,
+                model_expected_daily_baseline=exp.model_expected_daily_baseline,
+                difference_from_reference=exp.difference_from_reference,
+                reliability_reasons_json=list(rel.reasons),
                 reconciliation_abs_error=exp.reconciliation_abs_error,
                 status="completed",
             )
@@ -216,11 +219,15 @@ class ForecastRepository:
                         forecast_run_id=run.id,
                         granularity="daily",
                         target_hour=None,
+                        peak_rank=None,
                         factor_key=ev.factor,
                         human_label=ev.human_label,
                         direction=ev.direction,
                         contribution_estimate=ev.contribution_estimate,
                         reference_value=ev.reference_value,
+                        peak_predicted_demand=exp.predicted_daily_total,
+                        comparable_reference_demand=exp.comparable_reference_total,
+                        difference_from_reference=exp.difference_from_reference,
                         evidence_method=ev.evidence_method,
                         forecast_time_availability=ev.forecast_time_availability,
                         summary_text=exp.daily_summary_text,
@@ -228,18 +235,22 @@ class ForecastRepository:
                     )
                 )
 
-            for peak in exp.peak_hours:
+            for rank, peak in enumerate(exp.peak_hours, start=1):
                 for ev in peak.evidences:
                     session.add(
                         ForecastExplanationRecord(
                             forecast_run_id=run.id,
                             granularity="peak_hour",
                             target_hour=peak.hour,
+                            peak_rank=rank,
                             factor_key=ev.factor,
                             human_label=ev.human_label,
                             direction=ev.direction,
                             contribution_estimate=ev.contribution_estimate,
                             reference_value=ev.reference_value,
+                            peak_predicted_demand=peak.predicted_demand,
+                            comparable_reference_demand=peak.comparable_reference_demand,
+                            difference_from_reference=peak.difference_from_reference,
                             evidence_method=ev.evidence_method,
                             forecast_time_availability=ev.forecast_time_availability,
                             summary_text=peak.summary_text,
@@ -385,3 +396,18 @@ class ForecastRepository:
         with self._session_factory() as session:
             stmt = select(PlanningScenarioRecord).where(PlanningScenarioRecord.id == scenario_id)
             return session.scalars(stmt).first()
+
+    def list_planning_scenarios(
+        self, *, base_forecast_run_id: str | None = None, limit: int = 20
+    ) -> list[PlanningScenarioRecord]:
+        with self._session_factory() as session:
+            stmt = (
+                select(PlanningScenarioRecord)
+                .order_by(PlanningScenarioRecord.created_at.desc())
+                .limit(limit)
+            )
+            if base_forecast_run_id is not None:
+                stmt = stmt.where(
+                    PlanningScenarioRecord.base_forecast_run_id == base_forecast_run_id
+                )
+            return list(session.scalars(stmt).all())

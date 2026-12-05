@@ -126,6 +126,7 @@ class ForecastExplanationsResponse(BaseModel):
     predicted_daily_total: float
     comparable_reference_total: float
     difference_from_reference: float
+    model_expected_daily_baseline: float | None = None
     reconciliation_abs_error: float | None = None
     daily_summary_text: str
     non_causal_disclaimer: str
@@ -181,6 +182,8 @@ class ForecastDetailResponse(BaseModel):
     created_at: datetime
     predicted_daily_total: float
     comparable_reference_total: float
+    difference_from_reference: float
+    model_expected_daily_baseline: float | None = None
     reconciliation_abs_error: float | None = None
     reliability: ReliabilityAssessmentOut
     hourly_predictions: list[HourlyPredictionOut]
@@ -234,3 +237,84 @@ class ScenarioResponse(BaseModel):
     disclaimer: str = (
         "Hypothetical capacity stress test only; does not alter official forecasts or actual data."
     )
+
+
+class ScenarioListResponse(BaseModel):
+    """Recent persisted hypothetical planning scenarios."""
+
+    total_returned: int
+    items: list[ScenarioResponse]
+
+
+class PerturbationRequest(BaseModel):
+    """History-consistent perturbation test parameters evaluated via FastAPI."""
+
+    factor: str = Field(
+        default="lag_168h",
+        min_length=1,
+        max_length=64,
+        description=(
+            "Origin-safe factor to perturb ('lag_168h', 'recent_7d_mean', 'holiday', or 'suite'). "
+            "Target-day weather and demand columns are rejected with HTTP 422."
+        ),
+    )
+    shift_pct: float = Field(
+        default=25.0,
+        ge=-90.0,
+        le=200.0,
+        description="Percentage shift applied cleanly to pre-origin historical demand.",
+    )
+    target_hour: int | None = Field(
+        default=None,
+        ge=0,
+        le=23,
+        description="Target hour (0-23); defaults to the run's top predicted peak hour.",
+    )
+
+
+class PerturbationCheckOut(BaseModel):
+    """Single model-specific counterfactual sensitivity audit record."""
+
+    check_name: str
+    factor_key: str
+    human_label: str
+    selected_model: str
+    forecast_date: str
+    target_timestamp: str
+    perturbation_mode: str
+    original_value: float
+    perturbed_value: float
+    original_prediction: float
+    new_prediction: float
+    prediction_delta: float
+    original_shap_contribution: float | None = None
+    expected_direction: Literal["increase", "decrease", "indeterminate"]
+    observed_direction: Literal["increase", "decrease", "no_change"]
+    is_realistic: bool
+    interaction_inconclusive: bool
+    status: Literal["PASS", "FAIL", "INCONCLUSIVE", "INVALID_TEST"]
+    passed: bool
+    is_synthetic_combination: bool = False
+    interpretation: str
+
+
+class PerturbationValidationResponse(BaseModel):
+    """Model-faithful perturbation validation report returned by FastAPI."""
+
+    forecast_id: str
+    forecast_date: str
+    model_key: str
+    model_type: str
+    target_hour: int
+    requested_factor: str
+    shift_pct: float
+    live_probe: PerturbationCheckOut
+    total_checks: int
+    passed_checks: int
+    failed_checks: int
+    inconclusive_checks: int
+    invalid_test_checks: int
+    valid_conclusive_pass_rate: float
+    overall_pass_rate: float
+    results: list[PerturbationCheckOut]
+    limitation_note: str

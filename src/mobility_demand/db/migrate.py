@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 import psycopg
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.db.models import Base
@@ -18,6 +18,33 @@ from mobility_demand.db.session import (
 )
 
 logger = logging.getLogger(__name__)
+
+_SQLITE_COLUMN_UPGRADES: dict[str, list[tuple[str, str]]] = {
+    "forecast_runs": [
+        ("model_expected_daily_baseline", "FLOAT"),
+        ("difference_from_reference", "FLOAT"),
+        ("reliability_reasons_json", "JSON DEFAULT '[]' NOT NULL"),
+    ],
+    "forecast_explanations": [
+        ("peak_rank", "SMALLINT"),
+        ("peak_predicted_demand", "FLOAT"),
+        ("comparable_reference_demand", "FLOAT"),
+        ("difference_from_reference", "FLOAT"),
+    ],
+}
+
+
+def _upgrade_sqlite_schema(engine: Engine) -> None:
+    """Apply additive column migrations cleanly to pre-existing SQLite databases."""
+    with engine.begin() as conn:
+        for table_name, columns in _SQLITE_COLUMN_UPGRADES.items():
+            existing = {
+                row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
+            }
+            for col_name, col_def in columns:
+                if col_name not in existing:
+                    logger.info("Upgrading SQLite table %s: adding %s", table_name, col_name)
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}"))
 
 
 def list_sql_migrations(migrations_dir: Path | None = None) -> list[Path]:
@@ -43,6 +70,7 @@ def run_migrations(database_url: str | None = None) -> Engine:
     else:
         engine = create_db_engine(url)
         Base.metadata.create_all(engine)
+        _upgrade_sqlite_schema(engine)
         repo = ForecastRepository(create_session_factory(engine))
         repo.seed_reference_metadata()
     return engine

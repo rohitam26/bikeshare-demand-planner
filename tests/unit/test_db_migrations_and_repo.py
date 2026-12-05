@@ -26,6 +26,7 @@ def test_sql_migrations_present_ordered_and_complete() -> None:
         "202612050001_initial_schema.sql",
         "202612050002_rls_and_policies.sql",
         "202612050003_seed_reference_models.sql",
+        "202612050004_explanation_baselines.sql",
     ]
 
     schema_sql = migrations[0].read_text(encoding="utf-8")
@@ -136,6 +137,7 @@ def test_migrations_and_repository_roundtrip(tmp_path: Path) -> None:
     )
     assert scenario.is_hypothetical is True
     assert scenario.adjusted_daily_total > run.predicted_daily_total
+    assert len(repo.list_planning_scenarios(base_forecast_run_id=run.id)) == 1
 
     # Verify DB CHECK constraint prevents storing non-hypothetical planning scenarios
     with engine.begin() as conn:
@@ -151,3 +153,73 @@ def test_migrations_and_repository_roundtrip(tmp_path: Path) -> None:
                 {"run_id": run.id},
             )
     engine.dispose()
+
+
+def test_sqlite_existing_database_upgrades_add_ex01_columns(tmp_path: Path) -> None:
+    import sqlite3
+
+    legacy_db = tmp_path / "legacy_pre0004.db"
+    conn = sqlite3.connect(legacy_db)
+    conn.execute(
+        """
+        CREATE TABLE forecast_runs (
+            id VARCHAR(36) PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            dataset_id VARCHAR(36) NOT NULL,
+            model_version_id VARCHAR(36) NOT NULL,
+            target_date DATE NOT NULL,
+            forecast_origin DATETIME NOT NULL,
+            feature_config_json JSON NOT NULL,
+            reliability_level TEXT NOT NULL,
+            is_unusual_day BOOLEAN NOT NULL DEFAULT 0,
+            operator_message TEXT NOT NULL,
+            calibration_coverage_80 FLOAT NOT NULL,
+            predicted_daily_total FLOAT NOT NULL,
+            comparable_reference_total FLOAT NOT NULL,
+            reconciliation_abs_error FLOAT,
+            status TEXT NOT NULL DEFAULT 'completed',
+            created_at DATETIME,
+            updated_at DATETIME
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE forecast_explanations (
+            id VARCHAR(36) PRIMARY KEY,
+            forecast_run_id VARCHAR(36) NOT NULL,
+            granularity TEXT NOT NULL,
+            target_hour SMALLINT,
+            factor_key TEXT NOT NULL,
+            human_label TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            contribution_estimate FLOAT NOT NULL,
+            reference_value FLOAT NOT NULL,
+            evidence_method TEXT NOT NULL,
+            forecast_time_availability TEXT NOT NULL,
+            summary_text TEXT NOT NULL,
+            non_causal_disclaimer TEXT NOT NULL,
+            created_at DATETIME,
+            updated_at DATETIME
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    upgraded = run_migrations(f"sqlite:///{legacy_db.as_posix()}")
+    insp = inspect(upgraded)
+    run_cols = {c["name"] for c in insp.get_columns("forecast_runs")}
+    exp_cols = {c["name"] for c in insp.get_columns("forecast_explanations")}
+    assert {
+        "model_expected_daily_baseline",
+        "difference_from_reference",
+        "reliability_reasons_json",
+    }.issubset(run_cols)
+    assert {
+        "peak_rank",
+        "peak_predicted_demand",
+        "comparable_reference_demand",
+        "difference_from_reference",
+    }.issubset(exp_cols)
+    upgraded.dispose()

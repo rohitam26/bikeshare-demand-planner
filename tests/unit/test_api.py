@@ -149,6 +149,11 @@ def test_scenarios_and_error_contracts(
     assert get_sc.status_code == 200
     assert get_sc.json()["scenario_name"] == "Holiday Reduced Fleet Check"
 
+    list_sc = api_client.get("/scenarios", params={"base_forecast_run_id": forecast["forecast_id"]})
+    assert list_sc.status_code == 200
+    assert list_sc.json()["total_returned"] == 1
+    assert list_sc.json()["items"][0]["scenario_id"] == scenario["scenario_id"]
+
     # Unknown resources return 404
     assert api_client.get("/forecasts/nonexistent-id").status_code == 404
     assert api_client.get("/forecasts/nonexistent-id/explanations").status_code == 404
@@ -215,6 +220,157 @@ def test_openapi_declares_expected_routes() -> None:
         "/forecasts",
         "/forecasts/{forecast_id}",
         "/forecasts/{forecast_id}/explanations",
+        "/forecasts/{forecast_id}/perturbations",
         "/scenarios",
         "/scenarios/{scenario_id}",
     }.issubset(route_paths)
+
+
+def test_ex01_explanation_persistence_parity(api_client: TestClient) -> None:
+    """Reloaded DB explanations must preserve exact baselines and comparable references (EX-01)."""
+    import joblib
+
+    from mobility_demand.data.loader import load_hourly_data
+    from mobility_demand.forecasting.prediction_service import (
+        build_selectable_model,
+        create_forecast_package_for_day,
+    )
+
+    resp = api_client.post(
+        "/forecasts",
+        json={"target_date": "2012-12-04", "model_key": "hist_gradient_boosting"},
+    )
+    assert resp.status_code in (200, 201)
+    detail = resp.json()
+    reloaded = api_client.get(f"/forecasts/{detail['forecast_id']}/explanations")
+    assert reloaded.status_code == 200
+    exp_json = reloaded.json()
+
+    # Compare directly against the authoritative domain computation
+    cal = joblib.load(
+        DEFAULT_CONFIG.artifacts_dir / "evaluation" / "pretest_residual_calibrator.joblib"
+    )
+    domain_pkg = create_forecast_package_for_day(
+        full_df=load_hourly_data(),
+        target_date="2012-12-04",
+        model=build_selectable_model("hist_gradient_boosting", random_seed=42),
+        calibrator=cal,
+        include_actuals=True,
+    )
+    d_exp = domain_pkg.explanation
+
+    assert exp_json["predicted_daily_total"] == pytest.approx(d_exp.predicted_daily_total, abs=1e-4)
+    assert exp_json["comparable_reference_total"] == pytest.approx(
+        d_exp.comparable_reference_total, abs=1e-4
+    )
+    assert exp_json["difference_from_reference"] == pytest.approx(
+        d_exp.difference_from_reference, abs=1e-4
+    )
+    assert exp_json["model_expected_daily_baseline"] == pytest.approx(
+        d_exp.model_expected_daily_baseline, abs=1e-4
+    )
+
+    # Peak order, predicted values, comparable historical values & diffs must match identically
+    assert len(exp_json["peak_hours"]) == len(d_exp.peak_hours) == 3
+    for api_peak, dom_peak in zip(exp_json["peak_hours"], d_exp.peak_hours, strict=True):
+        assert api_peak["hour"] == dom_peak.hour
+        assert api_peak["predicted_demand"] == pytest.approx(dom_peak.predicted_demand, abs=1e-4)
+        assert api_peak["comparable_reference_demand"] == pytest.approx(
+            dom_peak.comparable_reference_demand, abs=1e-4
+        )
+        assert api_peak["difference_from_reference"] == pytest.approx(
+            dom_peak.difference_from_reference, abs=1e-4
+        )
+
+    # Hydrated DayForecastPackage preserves exact values too
+    hydrated = package_from_api_detail(api_client.get(f"/forecasts/{detail['forecast_id']}").json())
+    assert hydrated.explanation.model_expected_daily_baseline == pytest.approx(
+        d_exp.model_expected_daily_baseline, abs=1e-4
+    )
+    assert hydrated.explanation.peak_hours[0].comparable_reference_demand == pytest.approx(
+        d_exp.peak_hours[0].comparable_reference_demand, abs=1e-4
+    )
+
+
+def test_ex02_perturbations_across_all_models_and_leakage_guards(api_client: TestClient) -> None:
+    """Verify POST /forecasts/{id}/perturbations for all 3 models & leakage rejections (EX-02)."""
+    run_ids: dict[str, str] = {}
+    for m_key in ("hist_gradient_boosting", "seasonal_naive_weekly", "classical_mstl_arima"):
+        r = api_client.post(
+            "/forecasts",
+            json={"target_date": "2012-12-04", "model_key": m_key},
+        )
+        assert r.status_code in (200, 201)
+        run_ids[m_key] = r.json()["forecast_id"]
+
+    # 1. HistGBR history-consistent lag_168h + full 4-way suite
+    p_gbr = api_client.post(
+        f"/forecasts/{run_ids['hist_gradient_boosting']}/perturbations",
+        json={"factor": "lag_168h", "shift_pct": 25.0},
+    )
+    assert p_gbr.status_code == 200
+    gbr_data = p_gbr.json()
+    assert gbr_data["total_checks"] >= 5
+    assert gbr_data["live_probe"]["expected_direction"] == "increase"
+
+    # 2. Seasonal Naive exact lookup sensitivity vs holiday insensitivity
+    p_naive = api_client.post(
+        f"/forecasts/{run_ids['seasonal_naive_weekly']}/perturbations",
+        json={"factor": "lag_168h", "shift_pct": -20.0},
+    )
+    assert p_naive.status_code == 200
+    assert p_naive.json()["live_probe"]["prediction_delta"] < 0.0
+    p_naive_hol = api_client.post(
+        f"/forecasts/{run_ids['seasonal_naive_weekly']}/perturbations",
+        json={"factor": "holiday", "shift_pct": 0.0},
+    )
+    assert p_naive_hol.status_code == 200
+    assert p_naive_hol.json()["live_probe"]["status"] == "INCONCLUSIVE"
+
+    # 3. Classical MSTL+ARIMA refit sensitivity
+    p_cls = api_client.post(
+        f"/forecasts/{run_ids['classical_mstl_arima']}/perturbations",
+        json={"factor": "recent_7d_mean", "shift_pct": 25.0},
+    )
+    assert p_cls.status_code == 200
+    assert p_cls.json()["model_key"] == "classical_mstl_arima"
+
+    # 4. Forbidden target-day columns rejected cleanly with HTTP 422
+    for forbidden_col in ("temp", "hum", "weathersit", "cnt", "actual_demand"):
+        bad = api_client.post(
+            f"/forecasts/{run_ids['hist_gradient_boosting']}/perturbations",
+            json={"factor": forbidden_col, "shift_pct": 10.0},
+        )
+        assert bad.status_code == 422
+
+    # 5. Missing forecast or unsupported factor error handling
+    assert (
+        api_client.post(
+            "/forecasts/nonexistent-id/perturbations",
+            json={"factor": "lag_168h", "shift_pct": 10.0},
+        ).status_code
+        == 404
+    )
+    assert (
+        api_client.post(
+            f"/forecasts/{run_ids['hist_gradient_boosting']}/perturbations",
+            json={"factor": "bogus_factor", "shift_pct": 10.0},
+        ).status_code
+        == 422
+    )
+
+
+def test_docker_and_compose_configuration_valid() -> None:
+    import yaml
+
+    root = DEFAULT_CONFIG.project_root
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    assert "EXPOSE 8000 8501" in dockerfile
+    assert "HEALTHCHECK" in dockerfile
+
+    compose = yaml.safe_load((root / "docker-compose.yml").read_text(encoding="utf-8"))
+    assert set(compose["services"]) == {"db", "api", "web"}
+    assert "healthcheck" in compose["services"]["db"]
+    assert "healthcheck" in compose["services"]["api"]
+    assert "healthcheck" in compose["services"]["web"]
+    assert compose["services"]["web"]["environment"]["MOBILITY_API_BASE_URL"] == "http://api:8000"

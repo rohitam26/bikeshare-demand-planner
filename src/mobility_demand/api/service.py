@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 import joblib
 import numpy as np
@@ -24,7 +25,11 @@ from mobility_demand.api.schemas import (
     ModelVersionOut,
     OperationalRecommendationOut,
     PeakHourExplanationOut,
+    PerturbationCheckOut,
+    PerturbationRequest,
+    PerturbationValidationResponse,
     ReliabilityAssessmentOut,
+    ScenarioListResponse,
     ScenarioResponse,
 )
 from mobility_demand.config import DEFAULT_CONFIG
@@ -36,10 +41,18 @@ from mobility_demand.explainability.schema import (
     ExplanationEvidence,
     PeakHourExplanation,
 )
+from mobility_demand.explainability.validation import validate_histgbr_perturbations
+from mobility_demand.features.builder import build_features
+from mobility_demand.features.contract import (
+    FORBIDDEN_TARGET_OBSERVED_COLUMNS,
+    LeakageError,
+    get_forecast_origin,
+)
 from mobility_demand.forecasting.prediction_service import (
     build_selectable_model,
     create_forecast_package_for_day,
 )
+from mobility_demand.models.gradient_boosting import HistGBRForecaster
 from mobility_demand.recommendations.operator_advisor import generate_operational_recommendations
 from mobility_demand.uncertainty import ResidualCalibrator
 from mobility_demand.uncertainty.calibrator import (
@@ -157,18 +170,37 @@ def _hydrate_explanations(
             peak_groups.setdefault(int(row.target_hour), []).append(row)
 
     peak_hours: list[PeakHourExplanationOut] = []
-    for hour in sorted(peak_groups):
-        group = peak_groups[hour]
+    ordered_peak_items = sorted(
+        peak_groups.items(),
+        key=lambda kv: (
+            kv[1][0].peak_rank if kv[1][0].peak_rank is not None else 99,
+            kv[0],
+        ),
+    )
+    for hour, group in ordered_peak_items:
         pred_row = hourly_by_hour.get(hour)
-        pred_val = float(pred_row.predicted_demand) if pred_row else 0.0
+        first_rec = group[0]
+        pred_val = (
+            float(first_rec.peak_predicted_demand)
+            if first_rec.peak_predicted_demand is not None
+            else (float(pred_row.predicted_demand) if pred_row else 0.0)
+        )
         evidences = [
             _record_to_evidence_out(r, selected_model=selected_model, target_date=run.target_date)
             for r in group
         ]
-        # Reference baseline is reconstructed consistently when persisted independently
-        net_delta = sum(e.contribution_estimate for e in evidences)
-        ref_val = max(0.0, round(pred_val - net_delta, 2))
-        diff = round(pred_val - ref_val, 2)
+        # Read persisted comparable historical baseline & difference directly (EX-01 fix);
+        # never reconstruct historical reference by subtracting SHAP attributions.
+        ref_val = (
+            float(first_rec.comparable_reference_demand)
+            if first_rec.comparable_reference_demand is not None
+            else 0.0
+        )
+        diff = (
+            float(first_rec.difference_from_reference)
+            if first_rec.difference_from_reference is not None
+            else round(pred_val - ref_val, 2)
+        )
         ts_str = (
             _ensure_utc(pred_row.target_timestamp).strftime("%Y-%m-%d %H:%M")
             if pred_row
@@ -181,11 +213,16 @@ def _hydrate_explanations(
                 predicted_demand=pred_val,
                 comparable_reference_demand=ref_val,
                 difference_from_reference=diff,
-                summary_text=group[0].summary_text,
+                summary_text=first_rec.summary_text,
                 evidences=evidences,
             )
         )
 
+    daily_diff = (
+        float(run.difference_from_reference)
+        if run.difference_from_reference is not None
+        else round(run.predicted_daily_total - run.comparable_reference_total, 2)
+    )
     return ForecastExplanationsResponse(
         forecast_id=run.id,
         target_date=run.target_date,
@@ -194,9 +231,8 @@ def _hydrate_explanations(
         model_type=model_type,
         predicted_daily_total=run.predicted_daily_total,
         comparable_reference_total=run.comparable_reference_total,
-        difference_from_reference=round(
-            run.predicted_daily_total - run.comparable_reference_total, 2
-        ),
+        difference_from_reference=daily_diff,
+        model_expected_daily_baseline=run.model_expected_daily_baseline,
         reconciliation_abs_error=run.reconciliation_abs_error,
         daily_summary_text=daily_summary,
         non_causal_disclaimer=disclaimer,
@@ -216,6 +252,7 @@ def _domain_explanation_from_response(
         predicted_daily_total=exp.predicted_daily_total,
         comparable_reference_total=exp.comparable_reference_total,
         difference_from_reference=exp.difference_from_reference,
+        model_expected_daily_baseline=exp.model_expected_daily_baseline,
         reconciliation_abs_error=exp.reconciliation_abs_error,
         daily_summary_text=exp.daily_summary_text,
         daily_evidences=[ExplanationEvidence(**ev.model_dump()) for ev in exp.daily_evidences],
@@ -367,7 +404,16 @@ class MobilityForecastService:
             for p in sorted(run.hourly_predictions, key=lambda x: x.target_hour)
         ]
 
-        reasons = reasons_override if reasons_override is not None else [run.operator_message]
+        stored_reasons = list(run.reliability_reasons_json or [])
+        reasons = (
+            reasons_override
+            if reasons_override is not None
+            else (
+                stored_reasons
+                if stored_reasons
+                else ([run.operator_message] if run.is_unusual_day else [])
+            )
+        )
         reliability = ReliabilityAssessmentOut(
             reliability_level=run.reliability_level,  # type: ignore[arg-type]
             is_unusual_day=run.is_unusual_day,
@@ -416,6 +462,8 @@ class MobilityForecastService:
             created_at=_ensure_utc(run.created_at),
             predicted_daily_total=run.predicted_daily_total,
             comparable_reference_total=run.comparable_reference_total,
+            difference_from_reference=exp_resp.difference_from_reference,
+            model_expected_daily_baseline=run.model_expected_daily_baseline,
             reconciliation_abs_error=run.reconciliation_abs_error,
             reliability=reliability,
             hourly_predictions=hourly_items,
@@ -462,6 +510,382 @@ class MobilityForecastService:
             capacity_utilization_pct=scenario.capacity_utilization_pct,
             notes=scenario.notes,
             created_at=_ensure_utc(scenario.created_at),
+        )
+
+    def list_scenarios(
+        self, *, base_forecast_run_id: str | None = None, limit: int = 20
+    ) -> ScenarioListResponse:
+        rows = self._repo.list_planning_scenarios(
+            base_forecast_run_id=base_forecast_run_id, limit=limit
+        )
+        items = [
+            ScenarioResponse(
+                scenario_id=s.id,
+                base_forecast_run_id=s.base_forecast_run_id,
+                scenario_name=s.scenario_name,
+                is_hypothetical=True,
+                demand_multiplier=s.demand_multiplier,
+                fleet_capacity=s.fleet_capacity,
+                adjusted_daily_total=s.adjusted_daily_total,
+                adjusted_peak_demand=s.adjusted_peak_demand,
+                capacity_utilization_pct=s.capacity_utilization_pct,
+                notes=s.notes,
+                created_at=_ensure_utc(s.created_at),
+            )
+            for s in rows
+        ]
+        return ScenarioListResponse(total_returned=len(items), items=items)
+
+    def run_perturbations(
+        self, forecast_id: str, req: PerturbationRequest
+    ) -> PerturbationValidationResponse:
+        """Execute model-specific counterfactual perturbations strictly on pre-origin history."""
+        factor_norm = req.factor.strip().lower()
+        forbidden = FORBIDDEN_TARGET_OBSERVED_COLUMNS | {
+            "actual_demand",
+            "target_weather",
+            "target_cnt",
+        }
+        if factor_norm in forbidden:
+            raise LeakageError(
+                f"Perturbing '{req.factor}' is forbidden: target-day weather and observed demand "
+                "are unavailable at the (D-1) 23:00 forecast origin."
+            )
+        allowed_factors = {"lag_168h", "same_hour_last_week", "recent_7d_mean", "holiday", "suite"}
+        if factor_norm not in allowed_factors:
+            raise InvalidForecastRequestError(
+                f"Unsupported perturbation factor '{req.factor}'. "
+                f"Choose one of: {', '.join(sorted(allowed_factors))}."
+            )
+
+        run = self._repo.get_forecast_run(forecast_id)
+        if run is None:
+            raise ResourceNotFoundError(f"Forecast run '{forecast_id}' not found.")
+
+        model_key = run.model_version.model_key
+        model_type = run.model_version.model_type
+        date_str = run.target_date.isoformat()
+        origin = get_forecast_origin(date_str)
+
+        raw_df = _load_cached_hourly_dataframe().copy()
+        raw_df["timestamp"] = pd.to_datetime(raw_df["timestamp"])
+        history = raw_df[raw_df["timestamp"] <= origin].copy()
+        history["cnt"] = history["cnt"].astype(float)
+
+        model = build_selectable_model(model_key, random_seed=DEFAULT_CONFIG.random_seed)
+        model.fit(history, origin)
+        fc = model.predict_day(history, date_str, origin)
+
+        target_hour = (
+            int(req.target_hour)
+            if req.target_hour is not None
+            else int(fc.timestamps[int(np.argmax(fc.predictions))].hour)
+        )
+        hour_matches = [i for i, ts in enumerate(fc.timestamps) if int(ts.hour) == target_hour]
+        row_idx = hour_matches[0] if hour_matches else int(np.argmax(fc.predictions))
+        peak_ts = pd.Timestamp(fc.timestamps[row_idx])
+        ts_str = peak_ts.strftime("%Y-%m-%d %H:%M")
+        orig_pred = float(fc.predictions[row_idx])
+        scale = 1.0 + (float(req.shift_pct) / 100.0)
+
+        def _expected_dir_for_shift(
+            pct: float,
+        ) -> Literal["increase", "decrease", "indeterminate"]:
+            if abs(pct) < 1e-6:
+                return "indeterminate"
+            return "increase" if pct > 0 else "decrease"
+
+        def _classify(
+            delta: float,
+            expected_dir: Literal["increase", "decrease", "indeterminate"],
+            *,
+            inconclusive_reason: str | None = None,
+        ) -> tuple[
+            Literal["increase", "decrease", "no_change"],
+            Literal["PASS", "FAIL", "INCONCLUSIVE", "INVALID_TEST"],
+            bool,
+        ]:
+            obs: Literal["increase", "decrease", "no_change"]
+            if delta > 0.5:
+                obs = "increase"
+            elif delta < -0.5:
+                obs = "decrease"
+            else:
+                obs = "no_change"
+            if (
+                expected_dir == "indeterminate"
+                or inconclusive_reason is not None
+                or obs == "no_change"
+            ):
+                return obs, "INCONCLUSIVE", True
+            return obs, ("PASS" if obs == expected_dir else "FAIL"), False
+
+        # Compute model-specific live counterfactual probe for the requested perturbation
+        if factor_norm in {"lag_168h", "same_hour_last_week", "suite"}:
+            t_168 = peak_ts - pd.Timedelta(hours=168)
+            mask_168 = history["timestamp"] == t_168
+            if not mask_168.any():
+                live_probe = PerturbationCheckOut(
+                    check_name="Previous-week same-hour perturbation (live)",
+                    factor_key="lag_168h",
+                    human_label="Demand at this hour seven days earlier",
+                    selected_model=model_key,
+                    forecast_date=date_str,
+                    target_timestamp=ts_str,
+                    perturbation_mode="history_consistent",
+                    original_value=0.0,
+                    perturbed_value=0.0,
+                    original_prediction=round(orig_pred, 1),
+                    new_prediction=round(orig_pred, 1),
+                    prediction_delta=0.0,
+                    original_shap_contribution=None,
+                    expected_direction="indeterminate",
+                    observed_direction="no_change",
+                    is_realistic=True,
+                    interaction_inconclusive=True,
+                    status="INCONCLUSIVE",
+                    passed=False,
+                    interpretation=(
+                        f"[INCONCLUSIVE] Timestamp {t_168} is a documented historical UCI gap prior to "
+                        "forecast origin; direct weekly anchor perturbation cannot be evaluated cleanly."
+                    ),
+                )
+            else:
+                orig_val = float(history.loc[mask_168, "cnt"].iloc[0])
+                pert_val = max(1.0, orig_val * scale)
+                mut_hist = history.copy()
+                mut_hist.loc[mask_168, "cnt"] = pert_val
+                if isinstance(model, HistGBRForecaster):
+                    rebuilt = build_features(
+                        history=mut_hist,
+                        target_timestamps=pd.DatetimeIndex([peak_ts]),
+                        forecast_origin=origin,
+                        config=model.feature_config,
+                    )
+                    assert model.estimator is not None
+                    new_pred = float(
+                        np.clip(model.estimator.predict(rebuilt.features)[0], 0.0, None)
+                    )
+                else:
+                    mut_model = build_selectable_model(
+                        model_key, random_seed=DEFAULT_CONFIG.random_seed
+                    )
+                    mut_model.fit(mut_hist, origin)
+                    mut_fc = mut_model.predict_day(mut_hist, date_str, origin)
+                    new_pred = float(mut_fc.predictions[row_idx])
+
+                delta = new_pred - orig_pred
+                exp_dir = _expected_dir_for_shift(req.shift_pct)
+                obs_dir, status, inconc = _classify(delta, exp_dir)
+                live_probe = PerturbationCheckOut(
+                    check_name=f"Previous-week same-hour shift ({req.shift_pct:+.0f}%)",
+                    factor_key="lag_168h",
+                    human_label="Demand at this hour seven days earlier",
+                    selected_model=model_key,
+                    forecast_date=date_str,
+                    target_timestamp=ts_str,
+                    perturbation_mode="history_consistent",
+                    original_value=round(orig_val, 1),
+                    perturbed_value=round(pert_val, 1),
+                    original_prediction=round(orig_pred, 1),
+                    new_prediction=round(new_pred, 1),
+                    prediction_delta=round(delta, 1),
+                    original_shap_contribution=None,
+                    expected_direction=exp_dir,
+                    observed_direction=obs_dir,
+                    is_realistic=True,
+                    interaction_inconclusive=inconc,
+                    status=status,
+                    passed=(status == "PASS"),
+                    interpretation=(
+                        f"[{status}] Shifted pre-origin t-168h demand ({t_168.strftime('%Y-%m-%d %H:%M')}) "
+                        f"from {orig_val:.1f} to {pert_val:.1f} ({req.shift_pct:+.0f}%); "
+                        f"prediction changed by {delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f})."
+                    ),
+                )
+        elif factor_norm == "recent_7d_mean":
+            mask_7d = history["timestamp"] >= (origin - pd.Timedelta(hours=167))
+            orig_val = float(history.loc[mask_7d, "cnt"].mean()) if mask_7d.any() else 0.0
+            mut_hist = history.copy()
+            mut_hist.loc[mask_7d, "cnt"] = np.maximum(1.0, mut_hist.loc[mask_7d, "cnt"] * scale)
+            pert_val = float(mut_hist.loc[mask_7d, "cnt"].mean()) if mask_7d.any() else 0.0
+            if isinstance(model, HistGBRForecaster):
+                rebuilt = build_features(
+                    history=mut_hist,
+                    target_timestamps=pd.DatetimeIndex([peak_ts]),
+                    forecast_origin=origin,
+                    config=model.feature_config,
+                )
+                assert model.estimator is not None
+                new_pred = float(np.clip(model.estimator.predict(rebuilt.features)[0], 0.0, None))
+            else:
+                mut_model = build_selectable_model(
+                    model_key, random_seed=DEFAULT_CONFIG.random_seed
+                )
+                mut_model.fit(mut_hist, origin)
+                mut_fc = mut_model.predict_day(mut_hist, date_str, origin)
+                new_pred = float(mut_fc.predictions[row_idx])
+
+            delta = new_pred - orig_pred
+            exp_dir = _expected_dir_for_shift(req.shift_pct)
+            obs_dir, status, inconc = _classify(delta, exp_dir)
+            live_probe = PerturbationCheckOut(
+                check_name=f"Trailing 7-day demand shift ({req.shift_pct:+.0f}%)",
+                factor_key="recent_7d_mean",
+                human_label="Trailing 7-day average demand",
+                selected_model=model_key,
+                forecast_date=date_str,
+                target_timestamp=ts_str,
+                perturbation_mode="history_consistent",
+                original_value=round(orig_val, 1),
+                perturbed_value=round(pert_val, 1),
+                original_prediction=round(orig_pred, 1),
+                new_prediction=round(new_pred, 1),
+                prediction_delta=round(delta, 1),
+                original_shap_contribution=None,
+                expected_direction=exp_dir,
+                observed_direction=obs_dir,
+                is_realistic=True,
+                interaction_inconclusive=inconc,
+                status=status,
+                passed=(status == "PASS"),
+                interpretation=(
+                    f"[{status}] Scaled trailing 7-day pre-origin mean from {orig_val:.1f} to {pert_val:.1f}; "
+                    f"prediction shifted by {delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f})."
+                ),
+            )
+        else:
+            # factor_norm == "holiday"
+            if isinstance(model, HistGBRForecaster):
+                feats: pd.DataFrame = fc.metadata["features"].iloc[[row_idx]].copy()
+                orig_hol = float(feats["holiday"].iloc[0])
+                pert_hol = 0.0 if orig_hol >= 0.5 else 1.0
+                feats["holiday"] = pert_hol
+                if pert_hol == 1.0:
+                    feats["workingday"] = 0.0
+                assert model.estimator is not None
+                new_pred = float(np.clip(model.estimator.predict(feats)[0], 0.0, None))
+                delta = new_pred - orig_pred
+                exp_dir: Literal["increase", "decrease", "indeterminate"] = (
+                    "decrease" if pert_hol == 1.0 else "increase"
+                )
+                obs_dir, status, inconc = _classify(delta, exp_dir)
+                note = "Synthetic calendar holiday flag toggle cleanly evaluated via HistGBR."
+            else:
+                orig_hol = 0.0
+                pert_hol = 1.0
+                new_pred = orig_pred
+                delta = 0.0
+                exp_dir = "indeterminate"
+                obs_dir, status, inconc = _classify(
+                    delta,
+                    exp_dir,
+                    inconclusive_reason="Model lacks holiday features",
+                )
+                note = (
+                    f"{model_key} does not use explicit holiday indicators; "
+                    "prediction stays unchanged (`INCONCLUSIVE`)."
+                )
+
+            live_probe = PerturbationCheckOut(
+                check_name="Holiday calendar counterfactual toggle",
+                factor_key="holiday",
+                human_label="Public holiday schedule flag",
+                selected_model=model_key,
+                forecast_date=date_str,
+                target_timestamp=ts_str,
+                perturbation_mode="calendar_counterfactual",
+                original_value=orig_hol,
+                perturbed_value=pert_hol,
+                original_prediction=round(orig_pred, 1),
+                new_prediction=round(new_pred, 1),
+                prediction_delta=round(delta, 1),
+                original_shap_contribution=None,
+                expected_direction=exp_dir,
+                observed_direction=obs_dir,
+                is_realistic=True,
+                interaction_inconclusive=inconc,
+                status=status,
+                passed=(status == "PASS"),
+                is_synthetic_combination=True,
+                interpretation=f"[{status}] {note} Delta={delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f}).",
+            )
+
+        # Build full model-specific audit checks list
+        if isinstance(model, HistGBRForecaster):
+            suite = validate_histgbr_perturbations(
+                model,
+                fc.metadata["features"],
+                fc.timestamps,
+                history=history,
+                peak_row_idx=row_idx,
+            )
+            results = [PerturbationCheckOut(**r.model_dump()) for r in suite.results]
+            limitation = (
+                "HistGBR evaluations combine local TreeSHAP with history-consistent feature rebuilds. "
+                "Non-monotonic tree splits across correlated lags may cause valid regime shifts to FAIL "
+                "or fall within a leaf plateau (INCONCLUSIVE)."
+            )
+        else:
+            hol_check = PerturbationCheckOut(
+                check_name="Holiday calendar insensitivity check (model fidelity)",
+                factor_key="holiday",
+                human_label="Public holiday schedule flag",
+                selected_model=model_key,
+                forecast_date=date_str,
+                target_timestamp=ts_str,
+                perturbation_mode="calendar_counterfactual",
+                original_value=0.0,
+                perturbed_value=1.0,
+                original_prediction=round(orig_pred, 1),
+                new_prediction=round(orig_pred, 1),
+                prediction_delta=0.0,
+                original_shap_contribution=None,
+                expected_direction="indeterminate",
+                observed_direction="no_change",
+                is_realistic=True,
+                interaction_inconclusive=True,
+                status="INCONCLUSIVE",
+                passed=False,
+                is_synthetic_combination=True,
+                interpretation=(
+                    f"[INCONCLUSIVE] {model_key} uses historical series only and does not encode "
+                    "calendar holiday flags; holiday toggles leave predictions unchanged."
+                ),
+            )
+            results = (
+                [live_probe, hol_check] if live_probe.factor_key != "holiday" else [live_probe]
+            )
+            limitation = (
+                f"{model_key} relies strictly on historical demand ({model_type}); "
+                "calendar holiday covariates are outside the model structure and flagged honestly as INCONCLUSIVE."
+            )
+
+        total = len(results)
+        passed_cnt = sum(1 for r in results if r.status == "PASS")
+        failed_cnt = sum(1 for r in results if r.status == "FAIL")
+        inc_cnt = sum(1 for r in results if r.status == "INCONCLUSIVE")
+        inv_cnt = sum(1 for r in results if r.status == "INVALID_TEST")
+        conclusive = passed_cnt + failed_cnt
+
+        return PerturbationValidationResponse(
+            forecast_id=forecast_id,
+            forecast_date=date_str,
+            model_key=model_key,
+            model_type=model_type,
+            target_hour=target_hour,
+            requested_factor=factor_norm,
+            shift_pct=float(req.shift_pct),
+            live_probe=live_probe,
+            total_checks=total,
+            passed_checks=passed_cnt,
+            failed_checks=failed_cnt,
+            inconclusive_checks=inc_cnt,
+            invalid_test_checks=inv_cnt,
+            valid_conclusive_pass_rate=round(passed_cnt / conclusive, 4) if conclusive > 0 else 0.0,
+            overall_pass_rate=round(passed_cnt / total, 4) if total > 0 else 0.0,
+            results=results,
+            limitation_note=limitation,
         )
 
     def get_scenario(self, scenario_id: str) -> ScenarioResponse:
