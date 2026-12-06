@@ -23,7 +23,9 @@ from mobility_demand.api.schemas import (
     HourlyPredictionOut,
     ModelCatalogResponse,
     ModelVersionOut,
+    OperationalReadinessOut,
     OperationalRecommendationOut,
+    PeakBufferRecommendationOut,
     PeakHourExplanationOut,
     PerturbationCheckOut,
     PerturbationRequest,
@@ -478,6 +480,15 @@ class MobilityForecastService:
                 preparation_windows=domain_rec.preparation_windows,
                 redistribution_windows=domain_rec.redistribution_windows,
                 action_items=domain_rec.action_items,
+                readiness=(
+                    OperationalReadinessOut(**domain_rec.readiness.model_dump())
+                    if domain_rec.readiness is not None
+                    else None
+                ),
+                peak_buffers=[
+                    PeakBufferRecommendationOut(**pb.model_dump()) for pb in domain_rec.peak_buffers
+                ],
+                buffer_heuristic_disclaimer=domain_rec.buffer_heuristic_disclaimer,
                 scope_limitation=domain_rec.scope_limitation,
             ),
         )

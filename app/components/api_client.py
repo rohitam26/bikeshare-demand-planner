@@ -18,7 +18,11 @@ from mobility_demand.explainability.schema import (
 )
 from mobility_demand.forecasting.prediction_service import DayForecastPackage
 from mobility_demand.models.base import ForecastOutput
-from mobility_demand.recommendations.operator_advisor import OperationalRecommendation
+from mobility_demand.recommendations.operator_advisor import (
+    OperationalReadiness,
+    OperationalRecommendation,
+    PeakBufferRecommendation,
+)
 from mobility_demand.uncertainty.calibrator import (
     DayReliabilityAssessment,
     HourlyUncertaintyInterval,
@@ -112,6 +116,10 @@ def package_from_api_detail(payload: dict[str, Any]) -> DayForecastPackage:
     )
 
     rec_data = payload["recommendation"]
+    readiness_obj = (
+        OperationalReadiness(**rec_data["readiness"]) if rec_data.get("readiness") else None
+    )
+    peak_buffers = [PeakBufferRecommendation(**pb) for pb in rec_data.get("peak_buffers", [])]
     recommendation = OperationalRecommendation(
         forecast_date=str(rec_data["forecast_date"]),
         selected_model=str(rec_data["selected_model"]),
@@ -119,6 +127,9 @@ def package_from_api_detail(payload: dict[str, Any]) -> DayForecastPackage:
         preparation_windows=list(rec_data.get("preparation_windows", [])),
         redistribution_windows=list(rec_data.get("redistribution_windows", [])),
         action_items=list(rec_data.get("action_items", [])),
+        readiness=readiness_obj,
+        peak_buffers=peak_buffers,
+        buffer_heuristic_disclaimer=str(rec_data.get("buffer_heuristic_disclaimer", "")),
         scope_limitation=str(rec_data["scope_limitation"]),
     )
 

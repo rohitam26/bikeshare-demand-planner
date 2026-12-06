@@ -84,7 +84,8 @@ All metrics below come from [`reports/model_comparison.csv`](reports/model_compa
 
 ### Pre-Test Tuning & Selection Decisions
 - **14 Pre-Test Tuning Runs (`2012-11-06`–`2012-12-03` in [`experiments/results/tuning_experiments.csv`](experiments/results/tuning_experiments.csv)):** Evaluated history length (`Expanding`, `365d`, `180d`, `90d`, `28d`), lag configurations (`F1..F4`), and tree complexity/regularization (`C1..C5`). Winner **`TUNE-C4`** (`history_days=365`, `lags=[24, 168, 336]` + rolling stats + cyclic calendar, `max_leaf_nodes=31`, `learning_rate=0.10`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5`, validation `MAE = 56.1364`).
-- **Why `HistGBR` (`TUNE-C4`) Was Kept:** Lowest overall MAE (`-34.6%` vs. baseline), RMSE, peak MAE, and Dec 25 holiday MAE, fast daily CPU refit, and exact `TreeSHAP` explanations. Pre-test feature/residual/blending ablations (`EXP-33`–`EXP-36` in [`reports/advanced_experiments/`](reports/advanced_experiments/advanced_experiments.json)) did not outperform consistently on out-of-fold validation and were rejected to avoid unnecessary complexity ([`docs/model_selection.md`](docs/model_selection.md)).
+- **Why `HistGBR` (`TUNE-C4`) Was Kept:** Lowest overall MAE (`-34.6%` vs. baseline), RMSE, peak MAE, and Dec 25 holiday MAE, fast daily CPU refit, and exact `TreeSHAP` explanations. Pre-test feature/residual/blending ablations (`EXP-33`–`EXP-36` in [`reports/advanced_experiments/`](reports/advanced_experiments/advanced_experiments.json)) were evaluated without touching holdout data ([`docs/model_selection.md`](docs/model_selection.md)).
+- **No-Oracle Weather Policy & `EXP-33-HISTWX` Trade-Off:** Target-day observed UCI weather (`temp`, `atemp`, `hum`, `windspeed`, `weathersit`) is unavailable at `(D - 1) 23:00` and excluding it prevents oracle leakage. Adding strictly pre-origin historical weather lags (`t - 24h` + 24h mean temp in `EXP-33-HISTWX`) lowered Fold 1 MAE (`49.9149 -> 49.1016`) and Fold 2 MAE (`56.1364 -> 55.1229`), yet raised Fold 2 RMSE slightly (`89.8529 -> 89.9709`) and increased runtime `+69.7%` (`14.410s -> 24.459s`), so I kept the zero-sensor-dependency `TUNE-C4` baseline unchanged.
 
 ---
 
@@ -99,7 +100,8 @@ Read the full standalone write-up in **[`docs/EXPLANATION_METHOD_WRITEUP.md`](do
 
 ## Operator Planning & Scope Boundaries
 
-- **Operational Views:** [`app/pages/01_Operator_Planning.py`](app/pages/01_Operator_Planning.py) computes pre-peak readiness windows (`T - 1h`), overnight/midday rebalancing staging windows, and **hypothetical shortage (`+35%`) / surplus (`-25%`) capacity stress tests** persisted through `POST /scenarios` (`is_hypothetical = TRUE`).
+- **Operational Views:** [`app/Home.py`](app/Home.py) surfaces a compact **VerifyMe Operational Readiness** status (`AUTO-DISPATCH READY` vs. `HUMAN DISPATCH REVIEW REQUIRED` using calibrated uncertainty & holiday/sparse-regime checks), a **Top-3 Peak Asymmetric Buffer Heuristic** (`[q10, q90]` upside tail preparation), and a **Downloadable 24h Dispatch Sheet (CSV)** preserving missing actuals without fabrication. [`app/pages/01_Operator_Planning.py`](app/pages/01_Operator_Planning.py) adds **hypothetical shortage (`+35%`) / surplus (`-25%`) capacity stress tests** persisted through `POST /scenarios` (`is_hypothetical = TRUE`).
+- **Deployment Assessment:** See [`docs/STREAMLIT_CLOUD_DEPLOYMENT_READINESS.md`](docs/STREAMLIT_CLOUD_DEPLOYMENT_READINESS.md) for Streamlit Community Cloud dependency, path, data/artifact, secret, and resource readiness findings.
 - **Strict Scope Boundaries ([`docs/OPERATOR_PLANNING_SCOPE.md`](docs/OPERATOR_PLANNING_SCOPE.md)):** Forecasts apply to system-wide aggregate rentals (`cnt`) only; the dataset contains no station dock inventories, OD flows, bike GPS telemetry, EV battery states, or repair logs.
 
 ---

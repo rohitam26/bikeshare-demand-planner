@@ -112,6 +112,34 @@ with c_right:
         for item in rec.action_items:
             st.markdown(f"- {item}")
 
+if rec.peak_buffers:
+    st.markdown("**Asymmetric Fleet Buffer Heuristic (Top-3 Peaks `[q10, q90]`)**")
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Rank": pb.rank,
+                    "Peak Window": pb.hour_window,
+                    "Expected Rentals": pb.expected_rentals,
+                    "q10 Lower": pb.q10_lower,
+                    "q90 Upper": pb.q90_upper,
+                    "Upside Buffer (+Tail)": pb.upper_buffer,
+                    "Aggregate Preparation": pb.suggested_preparation,
+                }
+                for pb in rec.peak_buffers
+            ]
+        ),
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Expected Rentals": st.column_config.NumberColumn(format="%.1f"),
+            "q10 Lower": st.column_config.NumberColumn(format="%.1f"),
+            "q90 Upper": st.column_config.NumberColumn(format="%.1f"),
+            "Upside Buffer (+Tail)": st.column_config.NumberColumn(format="+%.1f"),
+        },
+    )
+    st.caption(rec.buffer_heuristic_disclaimer)
+
 st.caption(rec.scope_limitation)
 
 st.markdown("---")

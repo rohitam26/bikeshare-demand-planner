@@ -155,6 +155,14 @@ with col_b:
             "- Retained `MSTL(24,168) + ARIMA(2,0,1)` (7d MAE `56.48`, `16.52s`) as Model C; trails ML on holdout (`67.39`) on holiday shifts."
         )
 
+with st.container(border=True):
+    st.markdown("**No-Oracle Weather Policy & Pre-Origin `EXP-33-HISTWX` Trade-Off**")
+    st.markdown(
+        "- **Why target-day weather is excluded:** UCI weather (`temp`, `atemp`, `hum`, `windspeed`, `weathersit`) is realized target-day observation, unavailable at the `(D - 1) 23:00` origin; using it creates oracle leakage.\n"
+        "- **Legal historical weather test (`EXP-33-HISTWX` in `reports/advanced_experiments/`):** Using strictly pre-origin historical weather lags (`t - 24h` + 24h mean temp) vs. benchmark `EXP-BASE-C4` (`TUNE-C4`) lowered pre-test Fold 1 MAE (`49.9149 -> 49.1016`) and Fold 2 MAE (`56.1364 -> 55.1229`, Peak MAE `114.8635 -> 114.7667`), while Fold 2 RMSE rose slightly (`89.8529 -> 89.9709`) and runtime increased `+69.7%` (`14.410s -> 24.459s`).\n"
+        "- **Decision:** Operational model `HistGBR (TUNE-C4)` was kept unchanged without adding runtime weather-sensor dependencies."
+    )
+
 st.markdown(
     "**Chronological Pre-Test Tuning Runs (`2012-11-06` to `2012-12-03`, `refit_every_n_days=7`)**"
 )

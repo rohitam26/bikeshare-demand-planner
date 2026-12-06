@@ -116,6 +116,12 @@ def test_forecast_lifecycle_idempotency_and_holdout_parity(api_client: TestClien
     assert hydrated.explanation.forecast_date == "2012-12-04"
     assert len(hydrated.actual_hourly) == 24
     assert len(hydrated.recommendation.action_items) >= 1
+    assert hydrated.recommendation.readiness is not None
+    assert hydrated.recommendation.readiness.status in {
+        "AUTO-DISPATCH READY",
+        "HUMAN DISPATCH REVIEW REQUIRED",
+    }
+    assert len(hydrated.recommendation.peak_buffers) == 3
 
 
 def test_scenarios_and_error_contracts(

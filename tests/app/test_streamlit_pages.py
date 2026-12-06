@@ -22,16 +22,21 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
         return
 
     assert len(at.metric) >= 5
-    assert len(at.dataframe) >= 1
+    assert len(at.dataframe) >= 2
+    assert any(
+        "AUTO-DISPATCH READY" in m.value or "HUMAN DISPATCH REVIEW REQUIRED" in m.value
+        for m in at.markdown
+    )
 
     date_box = at.sidebar.selectbox[0]
     model_box = at.sidebar.selectbox[1]
 
-    # Switch to Christmas Day -> High Uncertainty warning
+    # Switch to Christmas Day -> High Uncertainty warning + HUMAN DISPATCH REVIEW REQUIRED
     holiday_option = next(opt for opt in date_box.options if "2012-12-25" in opt)
     date_box.set_value(holiday_option).run()
     assert not at.exception
     assert len(at.warning) >= 1
+    assert any("HUMAN DISPATCH REVIEW REQUIRED" in m.value for m in at.markdown)
 
     # Switch model to Baseline -> updates cleanly
     baseline_option = next(opt for opt in model_box.options if "Baseline" in opt)
@@ -54,6 +59,8 @@ def test_operator_planning_model_lab_and_trust_pages_render() -> None:
         at = AppTest.from_file(str(PROJECT_ROOT / rel_path), default_timeout=30)
         at.run()
         assert not at.exception, f"Exception on {rel_path}: {at.exception}"
+        if rel_path.endswith("02_Model_Laboratory.py") and DATA_AVAILABLE:
+            assert any("EXP-33-HISTWX" in m.value for m in at.markdown)
 
     if DATA_AVAILABLE:
         planning = AppTest.from_file(

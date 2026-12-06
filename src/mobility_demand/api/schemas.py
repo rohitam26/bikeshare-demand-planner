@@ -134,6 +134,30 @@ class ForecastExplanationsResponse(BaseModel):
     peak_hours: list[PeakHourExplanationOut] = Field(default_factory=list)
 
 
+class OperationalReadinessOut(BaseModel):
+    """VerifyMe dispatch readiness assessment grounded in pre-test calibration."""
+
+    status: Literal["AUTO-DISPATCH READY", "HUMAN DISPATCH REVIEW REQUIRED"]
+    reason: str
+    warning: str
+    recommended_action: str
+    mean_interval_width: float
+    calibrated_baseline_width: float
+
+
+class PeakBufferRecommendationOut(BaseModel):
+    """Aggregate upside tail buffer around a top-3 predicted peak hour."""
+
+    rank: int
+    hour: int
+    hour_window: str
+    expected_rentals: float
+    q10_lower: float
+    q90_upper: float
+    upper_buffer: float
+    suggested_preparation: str
+
+
 class OperationalRecommendationOut(BaseModel):
     """Actionable city-wide operator guidance derived from hourly peaks and uncertainty."""
 
@@ -143,6 +167,9 @@ class OperationalRecommendationOut(BaseModel):
     preparation_windows: list[str] = Field(default_factory=list)
     redistribution_windows: list[str] = Field(default_factory=list)
     action_items: list[str] = Field(default_factory=list)
+    readiness: OperationalReadinessOut | None = None
+    peak_buffers: list[PeakBufferRecommendationOut] = Field(default_factory=list)
+    buffer_heuristic_disclaimer: str = ""
     scope_limitation: str
 
 

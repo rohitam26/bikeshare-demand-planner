@@ -22,6 +22,10 @@ from components.theme import (
 )
 from mobility_demand.features.calendar import KNOWN_US_HOLIDAYS_2011_2012
 from mobility_demand.forecasting.prediction_service import compute_peak_table_rows
+from mobility_demand.recommendations import (
+    assess_operational_readiness,
+    build_dispatch_sheet_dataframe,
+)
 
 st.set_page_config(
     page_title="Forecast Explorer | Mobility Demand",
@@ -103,8 +107,23 @@ with st.sidebar:
 exp = pkg.explanation
 rel = pkg.reliability
 rec = pkg.recommendation
+readiness = rec.readiness or assess_operational_readiness(rel)
 
 render_reliability_banner(rel.reliability_level, rel.operator_message)
+
+with st.container(border=True):
+    rd_c1, rd_c2 = st.columns([1.0, 2.2])
+    badge_color = "#15803D" if readiness.status == "AUTO-DISPATCH READY" else "#B45309"
+    rd_c1.markdown(
+        f"**VerifyMe Operational Readiness**<br/>"
+        f"<span style='font-weight:700;color:{badge_color};'>{readiness.status}</span>",
+        unsafe_allow_html=True,
+    )
+    rd_c2.markdown(
+        f"**Reason:** {readiness.reason}  \n"
+        f"**Warning:** {readiness.warning}  \n"
+        f"**Recommended Action:** {readiness.recommended_action}"
+    )
 
 model_mae_str = "N/A"
 model_rmse_str = "N/A"
@@ -184,12 +203,55 @@ with right_col:
         },
     )
 
-    st.subheader("Operational Recommendations")
+    st.subheader("Operational Recommendations & Peak Buffer Heuristic")
     with st.container(border=True):
         st.markdown(f"**Preparation Windows:** {', '.join(rec.preparation_windows)}")
         st.markdown(f"**Redistribution Windows:** {', '.join(rec.redistribution_windows)}")
         for item in rec.action_items:
             st.markdown(f"- {item}")
+
+    if rec.peak_buffers:
+        buf_df = pd.DataFrame(
+            [
+                {
+                    "Rank": pb.rank,
+                    "Peak Window": pb.hour_window,
+                    "Expected": pb.expected_rentals,
+                    "q10": pb.q10_lower,
+                    "q90": pb.q90_upper,
+                    "Upper Buffer": pb.upper_buffer,
+                    "Preparation Note": pb.suggested_preparation,
+                }
+                for pb in rec.peak_buffers
+            ]
+        )
+        st.dataframe(
+            buf_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Rank": st.column_config.NumberColumn(format="%d"),
+                "Expected": st.column_config.NumberColumn(format="%.1f"),
+                "q10": st.column_config.NumberColumn(format="%.1f"),
+                "q90": st.column_config.NumberColumn(format="%.1f"),
+                "Upper Buffer": st.column_config.NumberColumn("+Tail", format="+%.1f"),
+            },
+        )
+        st.caption(rec.buffer_heuristic_disclaimer)
+
+    dispatch_df = build_dispatch_sheet_dataframe(
+        forecast=pkg.forecast,
+        explanation=exp,
+        reliability=rel,
+        recommendation=rec,
+        actual_hourly=pkg.actual_hourly,
+    )
+    st.download_button(
+        label="Download 24h Dispatch Sheet (CSV)",
+        data=dispatch_df.to_csv(index=False).encode("utf-8"),
+        file_name=f"dispatch_sheet_{selected_date}_{selected_model}.csv",
+        mime="text/csv",
+    )
     st.caption(rec.scope_limitation)
 
 with st.expander("Engineering & Attribution Details (Technical View)"):
