@@ -296,6 +296,8 @@ class PerturbationCheckOut(BaseModel):
     passed: bool
     is_synthetic_combination: bool = False
     interpretation: str
+    cited_explanation_factor: str = ""
+    agreement_with_explanation: str = ""
 
 
 class PerturbationValidationResponse(BaseModel):

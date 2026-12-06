@@ -214,6 +214,9 @@ with st.spinner("Running model-specific FastAPI perturbation validation..."):
         st.stop()
 
 probe = pert_resp["live_probe"]
+if probe.get("cited_explanation_factor"):
+    st.markdown(f"**Cited Explanation Factor:** {probe['cited_explanation_factor']}")
+
 c1, c2, c3, c4 = st.columns(4)
 c1.metric(
     f"Hour {pert_resp['target_hour']:02d}:00 Input",
@@ -228,8 +231,14 @@ c3.metric(
 )
 c4.metric("Probe Status", f"[{probe['status']}]")
 
-st.info(probe["interpretation"])
-st.caption(pert_resp["limitation_note"])
+agree_text = probe.get("agreement_with_explanation") or probe["interpretation"]
+if probe["status"] == "PASS":
+    st.success(agree_text)
+elif probe["status"] == "FAIL":
+    st.error(agree_text)
+else:
+    st.warning(agree_text)
+st.caption(f"{probe['interpretation']} — {pert_resp['limitation_note']}")
 
 live_df = pd.DataFrame(pert_resp.get("results", []))
 if not live_df.empty:

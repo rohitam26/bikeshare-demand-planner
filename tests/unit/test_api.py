@@ -312,6 +312,20 @@ def test_ex02_perturbations_across_all_models_and_leakage_guards(api_client: Tes
     gbr_data = p_gbr.json()
     assert gbr_data["total_checks"] >= 5
     assert gbr_data["live_probe"]["expected_direction"] == "increase"
+    assert gbr_data["live_probe"]["original_shap_contribution"] is not None
+    assert "TreeSHAP" in gbr_data["live_probe"]["cited_explanation_factor"]
+    assert gbr_data["live_probe"]["agreement_with_explanation"].startswith(
+        ("Agrees", "Disagrees", "Inconclusive")
+    )
+
+    # 1b. Honest FAIL preservation when trailing 7-day scaling triggers negative tree split
+    p_gbr_7d = api_client.post(
+        f"/forecasts/{run_ids['hist_gradient_boosting']}/perturbations",
+        json={"factor": "recent_7d_mean", "shift_pct": 25.0},
+    )
+    assert p_gbr_7d.status_code == 200
+    assert p_gbr_7d.json()["live_probe"]["status"] == "FAIL"
+    assert "Disagrees" in p_gbr_7d.json()["live_probe"]["agreement_with_explanation"]
 
     # 2. Seasonal Naive exact lookup sensitivity vs holiday insensitivity
     p_naive = api_client.post(
@@ -320,12 +334,14 @@ def test_ex02_perturbations_across_all_models_and_leakage_guards(api_client: Tes
     )
     assert p_naive.status_code == 200
     assert p_naive.json()["live_probe"]["prediction_delta"] < 0.0
+    assert "Agrees" in p_naive.json()["live_probe"]["agreement_with_explanation"]
     p_naive_hol = api_client.post(
         f"/forecasts/{run_ids['seasonal_naive_weekly']}/perturbations",
         json={"factor": "holiday", "shift_pct": 0.0},
     )
     assert p_naive_hol.status_code == 200
     assert p_naive_hol.json()["live_probe"]["status"] == "INCONCLUSIVE"
+    assert "Inconclusive" in p_naive_hol.json()["live_probe"]["agreement_with_explanation"]
 
     # 3. Classical MSTL+ARIMA refit sensitivity
     p_cls = api_client.post(

@@ -41,7 +41,10 @@ from mobility_demand.explainability.schema import (
     ExplanationEvidence,
     PeakHourExplanation,
 )
-from mobility_demand.explainability.validation import validate_histgbr_perturbations
+from mobility_demand.explainability.validation import (
+    _compute_group_shap_at_row,
+    validate_histgbr_perturbations,
+)
 from mobility_demand.features.builder import build_features
 from mobility_demand.features.contract import (
     FORBIDDEN_TARGET_OBSERVED_COLUMNS,
@@ -587,6 +590,63 @@ class MobilityForecastService:
         ts_str = peak_ts.strftime("%Y-%m-%d %H:%M")
         orig_pred = float(fc.predictions[row_idx])
         scale = 1.0 + (float(req.shift_pct) / 100.0)
+        shap_map: dict[str, float] = (
+            _compute_group_shap_at_row(model, fc.metadata["features"].iloc[[row_idx]])
+            if isinstance(model, HistGBRForecaster)
+            else {}
+        )
+
+        def _cite_and_agreement(
+            *,
+            factor_key: str,
+            human_label: str,
+            shap_key: str | None,
+            delta: float,
+            expected_dir: Literal["increase", "decrease", "indeterminate"],
+            observed_dir: Literal["increase", "decrease", "no_change"],
+            status: Literal["PASS", "FAIL", "INCONCLUSIVE", "INVALID_TEST"],
+        ) -> tuple[float | None, str, str]:
+            shap_val = (
+                round(float(shap_map.get(shap_key, 0.0)), 2)
+                if isinstance(model, HistGBRForecaster) and shap_key is not None
+                else None
+            )
+            if isinstance(model, HistGBRForecaster) and shap_val is not None:
+                cited = f"{human_label} (Peak hour {target_hour:02d}:00 TreeSHAP = {shap_val:+.1f})"
+            elif model_key == "seasonal_naive_weekly":
+                cited = (
+                    f"{human_label} (Direct t-168h lookup rule)"
+                    if factor_key == "lag_168h"
+                    else f"{human_label} (Not modeled by seasonal naive lookup)"
+                )
+            else:
+                cited = (
+                    f"{human_label} (MSTL+ARIMA historical decomposition)"
+                    if factor_key != "holiday"
+                    else f"{human_label} (Univariate MSTL+ARIMA lacks holiday flag)"
+                )
+
+            if status == "PASS":
+                agree = (
+                    f"Agrees with explanation: observed prediction change ({delta:+.1f}) aligns "
+                    f"with the expected '{observed_dir}' sensitivity for {human_label}."
+                )
+            elif status == "FAIL":
+                agree = (
+                    f"Disagrees with explanation: observed change ({delta:+.1f}, '{observed_dir}') "
+                    f"runs opposite to expected '{expected_dir}' sensitivity across correlated tree splits."
+                )
+            elif status == "INVALID_TEST":
+                agree = (
+                    "Invalid counterfactual test: isolated feature edit leaves derived rolling "
+                    "trend columns inconsistent."
+                )
+            else:
+                agree = (
+                    f"Inconclusive ({delta:+.1f} change): prediction sat in a flat tree leaf plateau "
+                    "or tested a covariate outside this model's structure."
+                )
+            return shap_val, cited, agree
 
         def _expected_dir_for_shift(
             pct: float,
@@ -625,6 +685,15 @@ class MobilityForecastService:
             t_168 = peak_ts - pd.Timedelta(hours=168)
             mask_168 = history["timestamp"] == t_168
             if not mask_168.any():
+                shap_val, cited, agree = _cite_and_agreement(
+                    factor_key="lag_168h",
+                    human_label="Demand at this hour seven days earlier",
+                    shap_key="weekly_pattern",
+                    delta=0.0,
+                    expected_dir="indeterminate",
+                    observed_dir="no_change",
+                    status="INCONCLUSIVE",
+                )
                 live_probe = PerturbationCheckOut(
                     check_name="Previous-week same-hour perturbation (live)",
                     factor_key="lag_168h",
@@ -638,7 +707,7 @@ class MobilityForecastService:
                     original_prediction=round(orig_pred, 1),
                     new_prediction=round(orig_pred, 1),
                     prediction_delta=0.0,
-                    original_shap_contribution=None,
+                    original_shap_contribution=shap_val,
                     expected_direction="indeterminate",
                     observed_direction="no_change",
                     is_realistic=True,
@@ -649,6 +718,8 @@ class MobilityForecastService:
                         f"[INCONCLUSIVE] Timestamp {t_168} is a documented historical UCI gap prior to "
                         "forecast origin; direct weekly anchor perturbation cannot be evaluated cleanly."
                     ),
+                    cited_explanation_factor=cited,
+                    agreement_with_explanation=agree,
                 )
             else:
                 orig_val = float(history.loc[mask_168, "cnt"].iloc[0])
@@ -677,6 +748,15 @@ class MobilityForecastService:
                 delta = new_pred - orig_pred
                 exp_dir = _expected_dir_for_shift(req.shift_pct)
                 obs_dir, status, inconc = _classify(delta, exp_dir)
+                shap_val, cited, agree = _cite_and_agreement(
+                    factor_key="lag_168h",
+                    human_label="Demand at this hour seven days earlier",
+                    shap_key="weekly_pattern",
+                    delta=delta,
+                    expected_dir=exp_dir,
+                    observed_dir=obs_dir,
+                    status=status,
+                )
                 live_probe = PerturbationCheckOut(
                     check_name=f"Previous-week same-hour shift ({req.shift_pct:+.0f}%)",
                     factor_key="lag_168h",
@@ -690,7 +770,7 @@ class MobilityForecastService:
                     original_prediction=round(orig_pred, 1),
                     new_prediction=round(new_pred, 1),
                     prediction_delta=round(delta, 1),
-                    original_shap_contribution=None,
+                    original_shap_contribution=shap_val,
                     expected_direction=exp_dir,
                     observed_direction=obs_dir,
                     is_realistic=True,
@@ -702,6 +782,8 @@ class MobilityForecastService:
                         f"from {orig_val:.1f} to {pert_val:.1f} ({req.shift_pct:+.0f}%); "
                         f"prediction changed by {delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f})."
                     ),
+                    cited_explanation_factor=cited,
+                    agreement_with_explanation=agree,
                 )
         elif factor_norm == "recent_7d_mean":
             mask_7d = history["timestamp"] >= (origin - pd.Timedelta(hours=167))
@@ -729,6 +811,15 @@ class MobilityForecastService:
             delta = new_pred - orig_pred
             exp_dir = _expected_dir_for_shift(req.shift_pct)
             obs_dir, status, inconc = _classify(delta, exp_dir)
+            shap_val, cited, agree = _cite_and_agreement(
+                factor_key="recent_7d_mean",
+                human_label="Trailing 7-day average demand",
+                shap_key="recent_demand",
+                delta=delta,
+                expected_dir=exp_dir,
+                observed_dir=obs_dir,
+                status=status,
+            )
             live_probe = PerturbationCheckOut(
                 check_name=f"Trailing 7-day demand shift ({req.shift_pct:+.0f}%)",
                 factor_key="recent_7d_mean",
@@ -742,7 +833,7 @@ class MobilityForecastService:
                 original_prediction=round(orig_pred, 1),
                 new_prediction=round(new_pred, 1),
                 prediction_delta=round(delta, 1),
-                original_shap_contribution=None,
+                original_shap_contribution=shap_val,
                 expected_direction=exp_dir,
                 observed_direction=obs_dir,
                 is_realistic=True,
@@ -753,6 +844,8 @@ class MobilityForecastService:
                     f"[{status}] Scaled trailing 7-day pre-origin mean from {orig_val:.1f} to {pert_val:.1f}; "
                     f"prediction shifted by {delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f})."
                 ),
+                cited_explanation_factor=cited,
+                agreement_with_explanation=agree,
             )
         else:
             # factor_norm == "holiday"
@@ -787,6 +880,15 @@ class MobilityForecastService:
                     "prediction stays unchanged (`INCONCLUSIVE`)."
                 )
 
+            shap_val, cited, agree = _cite_and_agreement(
+                factor_key="holiday",
+                human_label="Public holiday schedule flag",
+                shap_key="day_type_calendar",
+                delta=delta,
+                expected_dir=exp_dir,
+                observed_dir=obs_dir,
+                status=status,
+            )
             live_probe = PerturbationCheckOut(
                 check_name="Holiday calendar counterfactual toggle",
                 factor_key="holiday",
@@ -800,7 +902,7 @@ class MobilityForecastService:
                 original_prediction=round(orig_pred, 1),
                 new_prediction=round(new_pred, 1),
                 prediction_delta=round(delta, 1),
-                original_shap_contribution=None,
+                original_shap_contribution=shap_val,
                 expected_direction=exp_dir,
                 observed_direction=obs_dir,
                 is_realistic=True,
@@ -809,6 +911,8 @@ class MobilityForecastService:
                 passed=(status == "PASS"),
                 is_synthetic_combination=True,
                 interpretation=f"[{status}] {note} Delta={delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f}).",
+                cited_explanation_factor=cited,
+                agreement_with_explanation=agree,
             )
 
         # Build full model-specific audit checks list
@@ -820,7 +924,27 @@ class MobilityForecastService:
                 history=history,
                 peak_row_idx=row_idx,
             )
-            results = [PerturbationCheckOut(**r.model_dump()) for r in suite.results]
+            results = []
+            for r in suite.results:
+                _, item_cited, item_agree = _cite_and_agreement(
+                    factor_key=r.factor_key,
+                    human_label=r.human_label,
+                    shap_key=None,
+                    delta=r.prediction_delta,
+                    expected_dir=r.expected_direction,
+                    observed_dir=r.observed_direction,
+                    status=r.status,
+                )
+                item_cited = (
+                    f"{r.human_label} (Peak TreeSHAP = {r.original_shap_contribution:+.1f})"
+                )
+                results.append(
+                    PerturbationCheckOut(
+                        **r.model_dump(),
+                        cited_explanation_factor=item_cited,
+                        agreement_with_explanation=item_agree,
+                    )
+                )
             limitation = (
                 "HistGBR evaluations combine local TreeSHAP with history-consistent feature rebuilds. "
                 "Non-monotonic tree splits across correlated lags may cause valid regime shifts to FAIL "
