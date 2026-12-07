@@ -37,13 +37,16 @@ _DATA_AVAILABLE = (DEFAULT_CONFIG.data_raw_dir / "hour.csv").exists() and (
 
 
 def _make_ci_hourly_df() -> pd.DataFrame:
-    ts = pd.date_range("2012-11-17 00:00:00", periods=45 * 24, freq="1h")
+    from mobility_demand.features.calendar import KNOWN_US_HOLIDAYS_2011_2012
+
+    ts = pd.date_range("2012-09-03 00:00:00", "2012-12-31 23:00:00", freq="1h")
     hrs = ts.hour.to_numpy()
-    is_wd = (ts.day_of_week < 5).astype(int)
+    is_hol = ts.strftime("%Y-%m-%d").isin(KNOWN_US_HOLIDAYS_2011_2012)
+    is_wd = ((ts.day_of_week < 5) & (~is_hol)).astype(int)
     cnt = np.where(
         is_wd == 1,
         30.0 + 280.0 * np.exp(-((hrs - 8) ** 2) / 3.0) + 340.0 * np.exp(-((hrs - 17) ** 2) / 3.5),
-        20.0 + 210.0 * np.exp(-((hrs - 13) ** 2) / 8.0),
+        20.0 + 180.0 * np.exp(-((hrs - 13) ** 2) / 8.0),
     )
     return pd.DataFrame({"timestamp": ts, "cnt": np.round(cnt, 1)})
 
