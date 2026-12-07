@@ -1,43 +1,50 @@
-# 3–5 Minute Demo Video Script (Final Integrated Platform)
+# 4:15 Demo Video Script (Live Streamlit Walkthrough — Zero Slides)
 
-**Target Duration:** `04:15` (fits the official 3–5 minute rubric)  
-**Setup Running Locally:**
-- Terminal 1: FastAPI backend (`uv run python scripts/run_api.py`, `:8000`)
-- Terminal 2: 4-page Streamlit app (`$env:MOBILITY_API_BASE_URL="http://127.0.0.1:8000"; uv run streamlit run app/Home.py`, `:8501`)
+**Target Duration:** `04:15` (covers all 6 rubric beats inside the running 4-page Streamlit app)
+
+**Local Launch:**
+- Terminal 1: `uv run python scripts/run_api.py` (`127.0.0.1:8000`)
+- Terminal 2: `$env:MOBILITY_API_BASE_URL="http://127.0.0.1:8000"; uv run streamlit run app/Home.py` (`127.0.0.1:8501`)
 
 ---
 
-## 0:00–0:35 — 1. Problem Overview & Forecast Integrity / Leakage Prevention
-- Open **Forecast Explorer** (`app/Home.py`). Point out the single `(D - 1) 23:00` forecast origin contract banner in the sidebar, plus the live FastAPI Backend status badge (`ok`) and persisted **Forecast Run ID**.
-- Explain briefly: city-wide hourly predictions (`00:00–23:00`) are generated strictly before midnight with target-day demand (`cnt`) and target-day weather (`temp`, `hum`, `weathersit`) excluded to prevent future leakage.
+## Beat 1 (0:00–1:10) — Normal Workday (`2012-12-14`), Peaks, Explanations & Rebalancing Action
+- On **Forecast Explorer** (`app/Home.py`), point out the `(D - 1) 23:00` origin contract and live FastAPI health status in the sidebar, then click the preset button **`Normal Workday (Dec 14)`**.
+- **Read / Speak:**
+  > "This is the Bike-Share Demand Planner running live on a normal winter workday, Friday December 14, 2012. Every hourly prediction from midnight to 11 PM was generated strictly from the previous evening's 11 PM origin. At the top, the `High Confidence` badge and VerifyMe gate confirm normal regime uncertainty. Looking at the four KPI cards and 24-hour chart with its shaded 80% empirical prediction interval, predicted demand closely tracks observed ridership through both rush hours.
+  > Below the chart, the **Top 3 Peak Hours** table highlights `08:00 AM`, `17:00 (5:00 PM)`, and `18:00 (6:00 PM)` with exact 80% `[q10–q90]` bounds and typical-hour deltas. For the **Day-Level** and **Top 3 Peak-Hour Explanations**, TreeSHAP attributions translated with zero technical column names show why demand surges at commute hours compared to an average hour and how it compares to typical comparable workdays. Operationally, the rebalancing card translates this directly into a two-wave schedule: pre-position residential and metro-feeder hubs by `07:00 AM`, then clear downtown commercial docks by `03:00 PM` with an upper-bound peak contingency buffer."
 
-## 0:35–1:25 — 2 & 3. Normal Working Day & Top-3 Peaks + Explanations
-- Keep `2012-12-04 (Tue)` with **`HistGBR (Selected Best Model)`** active (`MAE 41.11 / RMSE 68.28`, `86.42%` 28d holdout 80% coverage).
-- Walk through:
-  - Daily predicted vs. typical 56-day comparable reference KPI (`delta` shown directly).
-  - The 24-hour **Predicted vs. Observed Actual** Plotly chart with shaded 80% pre-test prediction interval.
-  - The **Top 3 Predicted Peak Hours** table (`Rank`, `Hour Window`, `Predicted`, `Typical Ref`, `Delta`) paired with **Daily** and **Top 3 Peak-Hour Explanations** translated into plain English from grouped TreeSHAP.
+---
 
-## 1:25–2:00 — 4. Switching to Seasonal Naive Baseline
-- Switch sidebar **Forecasting Model** selector to **`Seasonal Naive Baseline (t-168h)`**.
-- Point out that three components update together immediately via FastAPI:
-  1. The 24-hour curve and Top-3 peak forecasts change.
-  2. Holdout accuracy updates to the baseline benchmark (`62.88` MAE / `110.18` RMSE).
-  3. Explanations switch cleanly from TreeSHAP to citing the exact `t - 168h` timestamp lookup rule.
+## Beat 2 (1:10–1:45) — Live Switch to Weekly Baseline (`Seasonal Naive`)
+- In the left sidebar, switch **Forecasting Model** to **`Seasonal Naive Baseline (t-168h)`**.
+- **Read / Speak:**
+  > "Next, I switch the active model in the sidebar to `Seasonal Naive (t-168h)`. Notice three updates happen simultaneously via FastAPI: first, the **28-Day Test Error Summary** card right below the selector shifts from `41.11 MAE / 68.28 RMSE` worse to `62.88 MAE / 110.18 RMSE`; second, the 24-hour forecast curve re-renders; and third, both the daily and peak-hour explanations rewrite themselves faithfully—dropping TreeSHAP and citing only the observed count from seven days earlier."
 
-## 2:00–2:35 — 5. Unusual Holiday (`2012-12-25`)
-- Switch **Forecasting Model** back to **`HistGBR (Selected Best Model)`** and select **`2012-12-25 (Tue) — Public Holiday`** (Christmas Day).
-- Highlight the **High Uncertainty** banner triggered strictly from forecast-time calendar support (`holiday=1` and sparse historical holiday count), and note how `HistGBR` cuts holiday error by **82.1%** (`35.34` MAE vs. `197.35` baseline) while preserving honest uncertainty limits.
+---
 
-## 2:35–3:25 — 6. Model Comparison, Tuning Evidence & Operator Planning
-- Open **`Model Laboratory`** (`02_Model_Laboratory`): show all three approaches (`HistGBR 41.11`, `SeasonalNaive 62.88`, `MSTL+ARIMA 67.39`), Runtime vs. Accuracy (`199.46s` frozen CPU `< 600s`), the 14 pre-test tuning runs (`TUNE-C4` winner `val_mae = 56.14`), and the live `/models` FastAPI registry.
-- Briefly open **`Operator Planning`** (`01_Operator_Planning`): click **"Save Hypothetical Shortage Scenario"** (`+35%`) showing persisted hypothetical stress-testing (`is_hypothetical = true`) strictly scoped to city-wide aggregate fleet capacity without inventing station dock inventories.
+## Beat 3 (1:45–2:30) — Unusual Days: Christmas (`2012-12-25`) & `2012-12-24` / `2012-12-26` Failure Analysis
+- Switch **Forecasting Model** back to **`HistGBR (Selected Best Model)`**, click **`Holiday (Dec 25 - Christmas)`**, then click **`Unusual / Storm (Dec 26)`** (and select `2012-12-24` briefly if desired).
+- **Read / Speak:**
+  > "Switching back to `HistGradientBoosting` and clicking the `Holiday (Dec 25 - Christmas)` preset triggers the consolidated `Lower Forecast Reliability — Unusual Regime` warning banner and flips VerifyMe to `HUMAN DISPATCH REVIEW REQUIRED`. Because major holidays appear on fewer than 3% of historical training days, I surface explicit uncertainty warnings even though `HistGBR` cuts Christmas Day error by 82.1% (`35.34` MAE vs `197.35` baseline). Clicking `Unusual / Storm (Dec 26)`—or inspecting `2012-12-24` Christmas Eve—also triggers a single clear warning banner explaining two honest failure boundaries: severe unmodeled storms (`weathersit >= 3`, excluded at 11 PM prior) and UCI's calendar encoding of Dec 24 as a normal workday despite holiday travel drop-off, which motivates the flexible standby-van protocol."
 
-## 3:25–4:00 — 7. Live Counterfactual Validation (`03_Explanation_and_Trust`)
-- Open **`Explanation & Trust`** (`03_Explanation_and_Trust`): point out the persisted offline audit totals (`14 PASS, 8 FAIL, 1 INCONCLUSIVE, 4 INVALID_TEST` — `63.6%` valid conclusive rate).
-- In the live counterfactual control, select `lag_168h` (`+25%`) — executed through FastAPI `POST /forecasts/{id}/perturbations` — showing the **Cited Explanation Factor** (`TreeSHAP`), **Original vs. Perturbed Prediction**, **Delta**, **Status**, and explicit **Agreement / Disagreement** verdict (optionally test `recent_7d_mean` or `SeasonalNaive + holiday` to show honest disagreement/`INCONCLUSIVE` reporting).
+---
 
-## 4:00–4:25 — Mandatory Spoken Leakage Statement
-Read clearly on camera:
+## Beat 4 (2:30–3:15) — Live Counterfactual Validation & `+0 Bikes` Invariance (`03_Explanation_and_Trust.py`)
+- Navigate to **`Explanation & Trust`** (`03_Explanation_and_Trust.py`).
+- **Read / Speak:**
+  > "To verify explanations are trustworthy rather than post-hoc storytelling, the 28-day audit reports `84.0%` concept-group directional sign match, a `0.9198` Pearson correlation between TreeSHAP deltas and live counterfactual shifts, `1.14e-12` max additivity error, and `0` raw variable name leaks across all `112` narratives.
+  > Below, I run a live What-If check through FastAPI `POST /forecasts/{id}/perturbations` on `2012-12-04`: shifting **Pre-Origin Ridership Momentum** by `+20%` or overriding the **Holiday Schedule Flag** moves `HistGBR`'s 24-hour curve in the exact direction and scale claimed. When I switch the active model to **`Seasonal Naive`** while toggling tomorrow's holiday schedule, the **Actual Model Change** drops to **`+0 bikes`**, proving my explanation layer faithfully reflects that the baseline never uses calendar covariates."
 
-> "Each forecast is generated at the previous day's 23:00 forecast origin. All 24 hourly predictions are produced using only information available at that time. Target-day demand and observed target-day weather are not used as forecast inputs. Previously completed days become available to later forecast origins only after they have occurred."
+---
+
+## Beat 5 (3:15–3:45) — 3-Model Comparison, Tuning Evidence & Fleet Impact (`02_Model_Laboratory.py`)
+- Navigate to **`Model Laboratory`** (`02_Model_Laboratory.py`).
+- **Read / Speak:**
+  > "In the Model Laboratory, all three approaches—`HistGradientBoosting` (`41.11` MAE), `Seasonal Naive` (`62.88`), and `Classical MSTL + ARIMA` (`67.39`)—complete 28 daily rolling refits in `199.46` seconds combined on CPU, well under the 10-minute budget. All 14 tuning experiments were locked strictly before December 4 across three settings: rolling history window (`365d`), lag/rolling structure (`[24, 168, 336]` plus trailing stats), and tree regularization (`TUNE-C4`). Quantifying physical fleet impact over the 28-day holdout, staging peak windows with the calibrated `q90` buffer cuts peak unmet rentals by `98.0%` (`1,781.0` down to `35.8`), while avoiding `4,250.2` unnecessary bike-hours on Christmas Day."
+
+---
+
+## Beat 6 (3:45–4:15) — Mandatory Leakage & 4-Regime Weather Realism Statement
+- Scroll to **Section 4: Four-Regime Weather Realism Ablation** on `02_Model_Laboratory.py` and read clearly on camera:
+  > "Each forecast is generated at the previous day's 23:00 forecast origin. All 24 hourly predictions are produced using only information available at that time; target-day demand and realized UCI target-day weather (`temp`, `hum`, `weathersit`) are never used as forecast inputs. As shown in the Four-Regime Weather Ablation table, my strict Zero-Sensor lock (`Regime A`) achieves `41.11 MAE` with zero external dependency and beats strictly pre-origin historical weather lags (`Regime B1`, `42.50 MAE`). Both `Regime B2` (`35.87 MAE` noisy-truth sensitivity proxy) and `Regime C` (`33.90 MAE` oracle bound) are strictly excluded from production because UCI does not archive true day-ahead NWP forecasts."

@@ -147,9 +147,7 @@ def render_page_header(title: str, subtitle: str) -> None:
 def render_reliability_banner(level: str, message: str) -> None:
     """Render forecast-time reliability with color-independent explicit level text."""
     text = f"[{level}] {message}"
-    if level == "High Uncertainty":
+    if level in {"High Uncertainty", "Elevated Uncertainty"}:
         st.warning(text)
-    elif level == "Elevated Uncertainty":
-        st.info(text)
     else:
         st.success(text)

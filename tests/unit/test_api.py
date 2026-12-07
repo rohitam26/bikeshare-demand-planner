@@ -382,6 +382,82 @@ def test_ex02_perturbations_across_all_models_and_leakage_guards(api_client: Tes
     )
 
 
+def test_coherent_momentum_schedule_override_and_baseline_zero_invariance(
+    api_client: TestClient,
+) -> None:
+    root = DEFAULT_CONFIG.project_root
+    hgb = api_client.post(
+        "/forecasts",
+        json={"target_date": "2012-12-04", "model_key": "hist_gradient_boosting"},
+    ).json()
+    naive = api_client.post(
+        "/forecasts",
+        json={"target_date": "2012-12-04", "model_key": "seasonal_naive_weekly"},
+    ).json()
+
+    resp_hgb = api_client.post(
+        f"/forecasts/{hgb['forecast_id']}/perturbations",
+        json={
+            "factor": "coherent_momentum",
+            "shift_pct": 20.0,
+            "schedule_override": "simulate_holiday",
+        },
+    )
+    assert resp_hgb.status_code == 200
+    body_hgb = resp_hgb.json()
+    assert len(body_hgb["original_24h"]) == 24
+    assert len(body_hgb["perturbed_24h"]) == 24
+    assert body_hgb["original_daily_total"] > 0.0
+    assert body_hgb["schedule_override"] == "simulate_holiday"
+
+    # When shift_pct == 0 and schedule_override == 'simulate_holiday', HistGBR must cite holiday schedule
+    resp_hgb_cal = api_client.post(
+        f"/forecasts/{hgb['forecast_id']}/perturbations",
+        json={
+            "factor": "coherent_momentum",
+            "shift_pct": 0.0,
+            "schedule_override": "simulate_holiday",
+        },
+    )
+    assert resp_hgb_cal.status_code == 200
+    body_hgb_cal = resp_hgb_cal.json()
+    assert (
+        "Day of week and holiday schedule" in body_hgb_cal["live_probe"]["cited_explanation_factor"]
+    )
+    assert body_hgb_cal["daily_delta"] < 0.0
+
+    # Switching to Seasonal Naive with calendar holiday override must change forecast by +0 bikes
+    resp_naive = api_client.post(
+        f"/forecasts/{naive['forecast_id']}/perturbations",
+        json={
+            "factor": "coherent_momentum",
+            "shift_pct": 0.0,
+            "schedule_override": "simulate_holiday",
+        },
+    )
+    assert resp_naive.status_code == 200
+    body_naive = resp_naive.json()
+    assert body_naive["daily_delta"] == 0.0
+    assert body_naive["original_24h"] == body_naive["perturbed_24h"]
+    assert body_naive["live_probe"]["prediction_delta"] == 0.0
+    assert body_naive["live_probe"]["status"] == "INCONCLUSIVE"
+
+    # Verify generated weather ablation, trust metrics, and 1-page PDF artifacts
+    if (root / "reports" / "weather_ablation.csv").exists():
+        import json as _json
+
+        import pandas as _pd
+
+        wx_df = _pd.read_csv(root / "reports" / "weather_ablation.csv")
+        assert set(wx_df["regime_id"]) == {"Regime A", "Regime B1", "Regime B2", "Regime C"}
+        ev = _json.loads(
+            (root / "reports" / "explanation_validation.json").read_text(encoding="utf-8")
+        )
+        assert "trust_metrics_28d" in ev
+        assert ev["trust_metrics_28d"]["raw_feature_name_leaks"] == 0
+        assert (root / "writeup.pdf").exists()
+
+
 def test_docker_and_compose_configuration_valid() -> None:
     import yaml
 

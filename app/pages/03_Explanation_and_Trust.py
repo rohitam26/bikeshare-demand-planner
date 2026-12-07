@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from components.charts import build_whatif_comparison_chart
 from components.state import (
     MODEL_LABELS,
     APIServiceUnavailableError,
@@ -136,12 +137,42 @@ if peak_ev_rows:
 st.caption(exp.non_causal_disclaimer)
 
 st.markdown("---")
-st.subheader("2. Counterfactual Sensitivity & Claim Validation")
+st.subheader("2. Counterfactual Sensitivity & Claim Validation (28-Day Audit)")
 st.caption(
-    "History-consistent probes mutate pre-origin demand and rebuild all dependent lags and rolling "
-    "statistics via `build_features`. Isolated raw-column probes are explicitly marked [INVALID_TEST], "
-    "tree-leaf plateaus with 0.0 shift are [INCONCLUSIVE], and failed/inconclusive checks are never hidden."
+    "Coherent history-consistent probes mutate the trailing pre-origin historical window and rebuild "
+    "all dependent lags and rolling statistics via `build_features`. Isolated raw-column probes are explicitly "
+    "marked [INVALID_TEST], flat leaf plateaus are [INCONCLUSIVE], and failed checks are never hidden."
 )
+
+trust_28d = persisted.get("trust_metrics_28d", {}) if persisted else {}
+if trust_28d:
+    st.markdown(
+        "**28-Day Holdout Concept-Group Trustworthiness Summary (`2012-12-04` to `2012-12-31`)**"
+    )
+    tm1, tm2, tm3, tm4 = st.columns(4)
+    tm1.metric(
+        "Concept-Group Sign Match",
+        f"{trust_28d.get('concept_group_directional_sign_match_pct', 0):.1f}%",
+        help=(
+            f"{trust_28d.get('directional_sign_matches', 0)}/"
+            f"{trust_28d.get('conclusive_concept_probes', 0)} coherent pre-origin & calendar probes matched."
+        ),
+    )
+    tm2.metric(
+        "Magnitude Correlation (Pearson r)",
+        f"{trust_28d.get('magnitude_correlation_pearson_r', 0):.4f}",
+        help="Correlation between concept-group TreeSHAP delta and actual counterfactual prediction delta.",
+    )
+    tm3.metric(
+        "Max Additivity Error",
+        f"{trust_28d.get('max_additivity_reconciliation_error', 0):.2e}",
+        help="Maximum |sum(TreeSHAP) + base_value - prediction| across all 672 forecast hours (<= 1e-10).",
+    )
+    tm4.metric(
+        "Raw Feature Name Leaks",
+        f"{int(trust_28d.get('raw_feature_name_leaks', 0))}",
+        help=f"Regex-verified across {trust_28d.get('total_explanations_audited', 0)} generated day/peak narratives.",
+    )
 
 if persisted and "reports" in persisted:
     rows = []
@@ -184,30 +215,52 @@ if persisted and "reports" in persisted:
             },
         )
 
-p_col1, p_col2 = st.columns([1.0, 1.4])
-factor_choice = p_col1.selectbox(
-    "Origin-Safe Perturbation Dimension",
-    options=["lag_168h", "recent_7d_mean", "holiday"],
+st.markdown("---")
+st.subheader("Verify Explanations: Live What-If & Faithfulness Check")
+
+if exp.daily_evidences:
+    lead_ev = exp.daily_evidences[0]
+    st.info(
+        f"**#1 Cited Explanation Driver:** On `{inspect_date}`, `{MODEL_LABELS[inspect_model]}` "
+        f"attributed **`{lead_ev.contribution_estimate:+,.1f}` rentals** (`{lead_ev.direction}`) to "
+        f"**{lead_ev.human_label}** (*{lead_ev.evidence_method}*)."
+    )
+
+w_col1, w_col2, w_col3 = st.columns([1.0, 1.0, 1.1])
+factor_choice = w_col1.selectbox(
+    "Perturbation Dimension",
+    options=["coherent_momentum", "lag_168h", "recent_7d_mean", "holiday"],
     format_func=lambda f: {
+        "coherent_momentum": "Pre-Origin Ridership Momentum (35d Coherent)",
         "lag_168h": "Previous-Week Same-Hour Demand (t - 168h)",
         "recent_7d_mean": "Trailing 7-Day Demand Level",
         "holiday": "Holiday Schedule Flag (Counterfactual)",
     }[f],
 )
-shift_pct = p_col2.slider(
-    "History-Consistent Demand Shift (%) — Executed via FastAPI `POST /forecasts/{id}/perturbations`",
-    min_value=-50,
-    max_value=50,
-    value=25,
+shift_pct = w_col2.slider(
+    "Pre-Origin Ridership Momentum Shift (%)",
+    min_value=-30,
+    max_value=30,
+    value=20,
     step=5,
 )
+schedule_choice = w_col3.selectbox(
+    "Override Holiday / Working-Day Schedule",
+    options=["keep", "simulate_holiday", "simulate_workday"],
+    format_func=lambda s: {
+        "keep": "Keep Scheduled Calendar",
+        "simulate_holiday": "Simulate Public Holiday",
+        "simulate_workday": "Simulate Normal Workday",
+    }[s],
+)
 
-with st.spinner("Running model-specific FastAPI perturbation validation..."):
+with st.spinner("Executing FastAPI counterfactual rebuild & inference (~70-90ms warm)..."):
     try:
         pert_resp = run_forecast_perturbations(
             forecast_id=forecast_id,
             factor=factor_choice,
             shift_pct=float(shift_pct),
+            schedule_override=schedule_choice,
         )
     except APIServiceUnavailableError as exc:
         st.error(f"Perturbation API request failed: {exc}")
@@ -217,19 +270,35 @@ probe = pert_resp["live_probe"]
 if probe.get("cited_explanation_factor"):
     st.markdown(f"**Cited Explanation Factor:** {probe['cited_explanation_factor']}")
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric(
-    f"Hour {pert_resp['target_hour']:02d}:00 Input",
-    f"{probe['perturbed_value']:.1f}",
-    delta=f"{probe['perturbed_value'] - probe['original_value']:+.1f}",
+orig_daily = float(pert_resp.get("original_daily_total", exp.predicted_daily_total))
+pert_daily = float(pert_resp.get("perturbed_daily_total", orig_daily))
+daily_delta = float(pert_resp.get("daily_delta", pert_daily - orig_daily))
+
+d_c1, d_c2, d_c3, d_c4 = st.columns(4)
+d_c1.metric("Original Forecast Total (bikes)", f"{orig_daily:,.1f}")
+d_c2.metric("Modified What-If Total (bikes)", f"{pert_daily:,.1f}")
+d_c3.metric(
+    "Actual Model Change (+/- bikes)",
+    f"{daily_delta:+,.1f} bikes",
+    help=f"Peak-hour {pert_resp['target_hour']:02d}:00 shift: {probe['prediction_delta']:+.1f} bikes.",
 )
-c2.metric("Original Prediction", f"{probe['original_prediction']:.1f}")
-c3.metric(
-    "Perturbed Prediction",
-    f"{probe['new_prediction']:.1f}",
-    delta=f"{probe['prediction_delta']:+.1f}",
+d_c4.metric("Probe Status", f"[{probe['status']}]")
+
+if inspect_model == "seasonal_naive_weekly" and (
+    schedule_choice != "keep" or factor_choice == "holiday" or abs(daily_delta) < 0.05
+):
+    st.warning(
+        "**Baseline +0 Bikes Invariance Proof:** Active model is `Seasonal Naive`: modifying "
+        "tomorrow's calendar/holiday schedule moves the forecast by **`+0 bikes`**, proving the "
+        "explanation faithfully reflects that the baseline only copies `t - 168h`."
+    )
+
+orig_24h = pert_resp.get("original_24h") or [float(x) for x in pkg.forecast.predictions]
+pert_24h = pert_resp.get("perturbed_24h") or orig_24h
+st.plotly_chart(
+    build_whatif_comparison_chart(orig_24h, pert_24h, MODEL_LABELS[inspect_model]),
+    width="stretch",
 )
-c4.metric("Probe Status", f"[{probe['status']}]")
 
 agree_text = probe.get("agreement_with_explanation") or probe["interpretation"]
 if probe["status"] == "PASS":

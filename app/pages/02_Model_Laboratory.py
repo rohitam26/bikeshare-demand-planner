@@ -16,6 +16,8 @@ from components.state import (
     load_evaluation_summary,
     load_model_comparison_df,
     load_tuning_experiments_df,
+    load_weather_ablation_df,
+    load_weather_ablation_json,
 )
 from components.theme import apply_dashboard_theme, render_page_header
 
@@ -30,6 +32,8 @@ render_page_header(
 comp_df = load_model_comparison_df()
 eval_summary = load_evaluation_summary()
 tuning_df = load_tuning_experiments_df()
+weather_df = load_weather_ablation_df()
+weather_json = load_weather_ablation_json()
 
 if comp_df.empty:
     st.warning("Model comparison artifacts not found. Run `scripts/run_evaluation.py` first.")
@@ -142,17 +146,17 @@ with col_a:
     with st.container(border=True):
         st.markdown("**Why `hist_gradient_boosting` (`TUNE-C4`) Was Selected**")
         st.markdown(
-            f"- Lowest holdout error across every operational slice (**MAE {sel_mae:.2f} / RMSE {sel_rmse:.2f}**).\n"
+            f"- Lowest holdout error across every operational slice (**MAE {sel_mae:.2f} / RMSE {sel_rmse:.2f}**, zero-sensor lock; causal `B1` pre-origin weather trails at `42.50 MAE`).\n"
             "- **82.1% holiday MAE reduction** on Christmas Day (`35.34` vs. `197.35` baseline) using known-ahead calendar flags.\n"
-            f"- Fast 28-day inference (`{sel_infer:.2f}s` total; `{sel_wall:.2f}s` daily-refit wall time) and exact `TreeSHAP` explanations."
+            f"- Fast 28-day CPU runtime (`{sel_wall:.2f}s` daily refits; `{pipeline_wall:.2f}s` combined across all 3 families < `600s` budget) and exact millisecond `TreeSHAP` explanations."
         )
 with col_b:
     with st.container(border=True):
-        st.markdown("**Pre-Test 7-Day Classical Screening (`2012-11-27..12-03`)**")
+        st.markdown("**Three Tuned Settings Locked Strictly on Pre-Test Validation**")
         st.markdown(
-            "- `Pure SARIMA(1,0,1)(1,1,1,24)`: MAE `72.13`, `104.52s` for 7 days (~420s projected) with convergence warnings.\n"
-            "- `Dynamic Harmonic ARIMAX(2,0,1)`: MAE `62.49`, `44.81s` for 7 days.\n"
-            "- Retained `MSTL(24,168) + ARIMA(2,0,1)` (7d MAE `56.48`, `16.52s`) as Model C; trails ML on holdout (`67.39`) on holiday shifts."
+            "- **1. History Window Length:** `365-day rolling (winner)` vs. Expanding, `180d`, `90d`, `28d` — avoids 2011 startup growth drift.\n"
+            "- **2. Lag & Rolling Structure:** `[24, 168, 336] + pre-origin rolling stats (winner)` vs. `[24, 168]` and `[24, 48, 72, 168]`.\n"
+            "- **3. Tree Complexity & Regularization:** `max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5` (`TUNE-C4` winner over `MSTL+ARIMA` `67.39 MAE`)."
         )
 
 with st.container(border=True):
@@ -218,3 +222,71 @@ with st.expander("3. Live Model Registry via FastAPI `/models`"):
             )
     except APIServiceUnavailableError as exc:
         st.warning(f"API model registry unavailable: {exc}")
+
+st.markdown("---")
+st.subheader("4. Four-Regime Weather Realism Ablation & Operational Fleet Impact")
+
+if not weather_df.empty:
+    st.markdown(
+        "**Forecast-Time Weather Ablation (28-Day Holdout, Daily Refits):** Contrasts the two "
+        "strictly legitimate `<= (D-1) 23:00:00` regimes (`Regime A` zero-sensor default and `Regime B1` "
+        "pre-origin historical weather persistence) against two non-operational sensitivity bounds "
+        "(`Regime B2` synthetic perturbed-truth proxy and `Regime C` oracle observed weather)."
+    )
+    st.dataframe(
+        weather_df[
+            [
+                "regime_id",
+                "regime_name",
+                "leakage_status",
+                "test_mae",
+                "test_rmse",
+                "peak_hours_mae",
+                "severe_weather_mae",
+                "notes",
+            ]
+        ],
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "regime_id": "Tier",
+            "regime_name": "Weather Regime",
+            "leakage_status": "Governance Classification",
+            "test_mae": st.column_config.NumberColumn("28d MAE", format="%.2f"),
+            "test_rmse": st.column_config.NumberColumn("28d RMSE", format="%.2f"),
+            "peak_hours_mae": st.column_config.NumberColumn("Peak MAE", format="%.2f"),
+            "severe_weather_mae": st.column_config.NumberColumn("Storm MAE (ws>=3)", format="%.2f"),
+            "notes": "Engineering Trade-Off",
+        },
+    )
+    st.warning(
+        "**Non-Operational Bounds Notice:** UCI `hour.csv` does not archive historical NWP forecasts. "
+        "Both **Regime B2** (synthetic +/-2C / +/-8% noise added to smoothed target-day weather) and "
+        "**Regime C** (raw target-day UCI weather) touch post-origin target-day data and are excluded "
+        "from production operationally."
+    )
+
+fleet = weather_json.get("fleet_operational_impact", {}) if weather_json else {}
+if fleet:
+    st.markdown("**Physical Fleet Operational Impact Over the 28-Day Test Period**")
+    f1, f2, f3 = st.columns(3)
+    f1.metric(
+        "Peak Unmet Rentals (Naive Baseline)",
+        f"{fleet.get('peak_unmet_rentals_seasonal_naive', 0):,.1f}",
+        help="Total unmet demand across the 84 peak commute hours (08:00, 17:00, 18:00) using Seasonal Naive.",
+    )
+    f2.metric(
+        "Peak Unmet Rentals (HistGBR + q90 Buffer)",
+        f"{fleet.get('peak_unmet_rentals_histgbr_q90_buffer', 0):,.1f}",
+        delta=f"-{fleet.get('peak_unmet_reduction_q90_vs_naive_pct', 0):.1f}% vs. Naive",
+        delta_color="normal",
+    )
+    f3.metric(
+        "Holiday Excess Bike-Hours Avoided (Dec 25)",
+        f"{fleet.get('christmas_unnecessary_bike_hours_avoided', 0):,.1f}",
+        help=(
+            f"Christmas Day (2012-12-25) actual={fleet.get('christmas_actual_total', 0):,.0f}; "
+            f"Naive staged {fleet.get('christmas_seasonal_naive_pred', 0):,.0f} vs. "
+            f"HistGBR {fleet.get('christmas_histgbr_pred', 0):,.0f}."
+        ),
+    )

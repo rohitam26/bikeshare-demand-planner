@@ -82,6 +82,44 @@ def _load_cached_hourly_dataframe() -> pd.DataFrame:
     return load_hourly_data()
 
 
+@lru_cache(maxsize=18)
+def _load_fitted_model_and_forecast(model_key: str, date_str: str):
+    """Cache fitted origin-isolated model and baseline 24h forecast for <100ms warm What-If checks."""
+    origin = get_forecast_origin(date_str)
+    raw_df = _load_cached_hourly_dataframe().copy()
+    raw_df["timestamp"] = pd.to_datetime(raw_df["timestamp"])
+    history = raw_df[raw_df["timestamp"] <= origin].copy()
+    history["cnt"] = history["cnt"].astype(float)
+    model = build_selectable_model(model_key, random_seed=DEFAULT_CONFIG.random_seed)
+    model.fit(history, origin)
+    fc = model.predict_day(history, date_str, origin)
+    return model, fc, history, origin
+
+
+@lru_cache(maxsize=32)
+def _load_cached_row_shap(model_key: str, date_str: str, row_idx: int) -> dict[str, float]:
+    """Cache grouped TreeSHAP values for a baseline forecast hour."""
+    model, fc, _history, _origin = _load_fitted_model_and_forecast(model_key, date_str)
+    if not isinstance(model, HistGBRForecaster):
+        return {}
+    return _compute_group_shap_at_row(model, fc.metadata["features"].iloc[[row_idx]])
+
+
+@lru_cache(maxsize=32)
+def _load_cached_perturbation_suite(model_key: str, date_str: str, row_idx: int):
+    """Cache the baseline HistGBR perturbation audit suite per (model, date, peak hour)."""
+    model, fc, history, _origin = _load_fitted_model_and_forecast(model_key, date_str)
+    if not isinstance(model, HistGBRForecaster):
+        return None
+    return validate_histgbr_perturbations(
+        model,
+        fc.metadata["features"],
+        fc.timestamps,
+        history=history,
+        peak_row_idx=row_idx,
+    )
+
+
 @lru_cache(maxsize=1)
 def _load_verified_calibrator() -> ResidualCalibrator:
     """Verify SHA-256 digest before loading the pre-test residual calibrator."""
@@ -565,7 +603,14 @@ class MobilityForecastService:
                 f"Perturbing '{req.factor}' is forbidden: target-day weather and observed demand "
                 "are unavailable at the (D-1) 23:00 forecast origin."
             )
-        allowed_factors = {"lag_168h", "same_hour_last_week", "recent_7d_mean", "holiday", "suite"}
+        allowed_factors = {
+            "lag_168h",
+            "same_hour_last_week",
+            "recent_7d_mean",
+            "coherent_momentum",
+            "holiday",
+            "suite",
+        }
         if factor_norm not in allowed_factors:
             raise InvalidForecastRequestError(
                 f"Unsupported perturbation factor '{req.factor}'. "
@@ -579,16 +624,10 @@ class MobilityForecastService:
         model_key = run.model_version.model_key
         model_type = run.model_version.model_type
         date_str = run.target_date.isoformat()
-        origin = get_forecast_origin(date_str)
-
-        raw_df = _load_cached_hourly_dataframe().copy()
-        raw_df["timestamp"] = pd.to_datetime(raw_df["timestamp"])
-        history = raw_df[raw_df["timestamp"] <= origin].copy()
-        history["cnt"] = history["cnt"].astype(float)
-
-        model = build_selectable_model(model_key, random_seed=DEFAULT_CONFIG.random_seed)
-        model.fit(history, origin)
-        fc = model.predict_day(history, date_str, origin)
+        model, fc, history, origin = _load_fitted_model_and_forecast(model_key, date_str)
+        orig_24h = [round(float(x), 1) for x in fc.predictions]
+        orig_daily_total = round(float(sum(orig_24h)), 1)
+        sched_override = req.schedule_override
 
         target_hour = (
             int(req.target_hour)
@@ -601,11 +640,7 @@ class MobilityForecastService:
         ts_str = peak_ts.strftime("%Y-%m-%d %H:%M")
         orig_pred = float(fc.predictions[row_idx])
         scale = 1.0 + (float(req.shift_pct) / 100.0)
-        shap_map: dict[str, float] = (
-            _compute_group_shap_at_row(model, fc.metadata["features"].iloc[[row_idx]])
-            if isinstance(model, HistGBRForecaster)
-            else {}
-        )
+        shap_map: dict[str, float] = _load_cached_row_shap(model_key, date_str, row_idx)
 
         def _cite_and_agreement(
             *,
@@ -691,8 +726,117 @@ class MobilityForecastService:
                 return obs, "INCONCLUSIVE", True
             return obs, ("PASS" if obs == expected_dir else "FAIL"), False
 
+        def _apply_schedule_override(feats_df: pd.DataFrame) -> pd.DataFrame:
+            out = feats_df.copy()
+            if sched_override == "simulate_holiday":
+                if "holiday" in out.columns:
+                    out["holiday"] = 1.0
+                if "workingday" in out.columns:
+                    out["workingday"] = 0.0
+            elif sched_override == "simulate_workday":
+                if "holiday" in out.columns:
+                    out["holiday"] = 0.0
+                if "workingday" in out.columns:
+                    out["workingday"] = 1.0
+                if "is_weekend" in out.columns:
+                    out["is_weekend"] = 0.0
+            return out
+
+        def _predict_24h_from_history(mut_hist: pd.DataFrame) -> list[float]:
+            if isinstance(model, HistGBRForecaster):
+                rebuilt24 = build_features(
+                    history=mut_hist,
+                    target_timestamps=fc.timestamps,
+                    forecast_origin=origin,
+                    config=model.feature_config,
+                ).features
+                rebuilt24 = _apply_schedule_override(rebuilt24)
+                assert model.estimator is not None
+                arr24 = np.clip(model.estimator.predict(rebuilt24), 0.0, None)
+                return [round(float(x), 1) for x in arr24]
+            if mut_hist is history or (abs(req.shift_pct) < 1e-6 and factor_norm != "lag_168h"):
+                return list(orig_24h)
+            mut_m = build_selectable_model(model_key, random_seed=DEFAULT_CONFIG.random_seed)
+            mut_m.fit(mut_hist, origin)
+            mut_fc24 = mut_m.predict_day(mut_hist, date_str, origin)
+            return [round(float(x), 1) for x in mut_fc24.predictions]
+
+        pert_24h: list[float] = list(orig_24h)
+
         # Compute model-specific live counterfactual probe for the requested perturbation
-        if factor_norm in {"lag_168h", "same_hour_last_week", "suite"}:
+        if factor_norm == "coherent_momentum":
+            win_mask = history["timestamp"] >= (origin - pd.Timedelta(days=35))
+            orig_val = float(history.loc[win_mask, "cnt"].mean()) if win_mask.any() else 0.0
+            mut_hist = history.copy()
+            if win_mask.any() and abs(req.shift_pct) > 1e-6:
+                mut_hist.loc[win_mask, "cnt"] = np.maximum(
+                    1.0, mut_hist.loc[win_mask, "cnt"] * scale
+                )
+            pert_val = float(mut_hist.loc[win_mask, "cnt"].mean()) if win_mask.any() else 0.0
+            pert_24h = _predict_24h_from_history(mut_hist)
+            new_pred = float(pert_24h[row_idx])
+            delta = new_pred - orig_pred
+            if abs(req.shift_pct) < 1e-9 and sched_override != "keep":
+                if isinstance(model, HistGBRForecaster):
+                    exp_dir = "decrease" if sched_override == "simulate_holiday" else "increase"
+                    obs_dir, status, inconc = _classify(delta, exp_dir)
+                else:
+                    exp_dir = "indeterminate"
+                    obs_dir, status, inconc = _classify(
+                        delta, exp_dir, inconclusive_reason="Model ignores calendar overrides"
+                    )
+                cite_factor_key = "holiday"
+                cite_human_label = "Day of week and holiday schedule"
+                cite_shap_key = "day_type_calendar"
+                probe_human_label = "Day of week and holiday schedule"
+            else:
+                exp_dir = _expected_dir_for_shift(req.shift_pct)
+                obs_dir, status, inconc = _classify(delta, exp_dir)
+                cite_factor_key = "recent_7d_mean"
+                cite_human_label = "Pre-origin ridership momentum and historical demand"
+                cite_shap_key = "recent_demand"
+                probe_human_label = "Pre-origin ridership momentum and historical demand"
+
+            shap_val, cited, agree = _cite_and_agreement(
+                factor_key=cite_factor_key,
+                human_label=cite_human_label,
+                shap_key=cite_shap_key,
+                delta=delta,
+                expected_dir=exp_dir,
+                observed_dir=obs_dir,
+                status=status,
+            )
+            live_probe = PerturbationCheckOut(
+                check_name=f"Coherent ridership momentum ({req.shift_pct:+.0f}%, schedule={sched_override})",
+                factor_key=cite_factor_key
+                if abs(req.shift_pct) < 1e-9 and sched_override != "keep"
+                else "coherent_momentum",
+                human_label=probe_human_label,
+                selected_model=model_key,
+                forecast_date=date_str,
+                target_timestamp=ts_str,
+                perturbation_mode="history_consistent",
+                original_value=round(orig_val, 1),
+                perturbed_value=round(pert_val, 1),
+                original_prediction=round(orig_pred, 1),
+                new_prediction=round(new_pred, 1),
+                prediction_delta=round(delta, 1),
+                original_shap_contribution=shap_val,
+                expected_direction=exp_dir,
+                observed_direction=obs_dir,
+                is_realistic=True,
+                interaction_inconclusive=inconc,
+                status=status,
+                passed=(status == "PASS"),
+                interpretation=(
+                    f"[{status}] Scaled 35-day pre-origin ridership momentum from {orig_val:.1f} to "
+                    f"{pert_val:.1f} ({req.shift_pct:+.0f}%) with schedule='{sched_override}'; "
+                    f"peak shifted {delta:+.1f} ({orig_pred:.1f} -> {new_pred:.1f})."
+                ),
+                cited_explanation_factor=cited,
+                agreement_with_explanation=agree,
+            )
+        elif factor_norm in {"lag_168h", "same_hour_last_week", "suite"}:
             t_168 = peak_ts - pd.Timedelta(hours=168)
             mask_168 = history["timestamp"] == t_168
             if not mask_168.any():
@@ -737,24 +881,8 @@ class MobilityForecastService:
                 pert_val = max(1.0, orig_val * scale)
                 mut_hist = history.copy()
                 mut_hist.loc[mask_168, "cnt"] = pert_val
-                if isinstance(model, HistGBRForecaster):
-                    rebuilt = build_features(
-                        history=mut_hist,
-                        target_timestamps=pd.DatetimeIndex([peak_ts]),
-                        forecast_origin=origin,
-                        config=model.feature_config,
-                    )
-                    assert model.estimator is not None
-                    new_pred = float(
-                        np.clip(model.estimator.predict(rebuilt.features)[0], 0.0, None)
-                    )
-                else:
-                    mut_model = build_selectable_model(
-                        model_key, random_seed=DEFAULT_CONFIG.random_seed
-                    )
-                    mut_model.fit(mut_hist, origin)
-                    mut_fc = mut_model.predict_day(mut_hist, date_str, origin)
-                    new_pred = float(mut_fc.predictions[row_idx])
+                pert_24h = _predict_24h_from_history(mut_hist)
+                new_pred = float(pert_24h[row_idx])
 
                 delta = new_pred - orig_pred
                 exp_dir = _expected_dir_for_shift(req.shift_pct)
@@ -802,22 +930,8 @@ class MobilityForecastService:
             mut_hist = history.copy()
             mut_hist.loc[mask_7d, "cnt"] = np.maximum(1.0, mut_hist.loc[mask_7d, "cnt"] * scale)
             pert_val = float(mut_hist.loc[mask_7d, "cnt"].mean()) if mask_7d.any() else 0.0
-            if isinstance(model, HistGBRForecaster):
-                rebuilt = build_features(
-                    history=mut_hist,
-                    target_timestamps=pd.DatetimeIndex([peak_ts]),
-                    forecast_origin=origin,
-                    config=model.feature_config,
-                )
-                assert model.estimator is not None
-                new_pred = float(np.clip(model.estimator.predict(rebuilt.features)[0], 0.0, None))
-            else:
-                mut_model = build_selectable_model(
-                    model_key, random_seed=DEFAULT_CONFIG.random_seed
-                )
-                mut_model.fit(mut_hist, origin)
-                mut_fc = mut_model.predict_day(mut_hist, date_str, origin)
-                new_pred = float(mut_fc.predictions[row_idx])
+            pert_24h = _predict_24h_from_history(mut_hist)
+            new_pred = float(pert_24h[row_idx])
 
             delta = new_pred - orig_pred
             exp_dir = _expected_dir_for_shift(req.shift_pct)
@@ -861,14 +975,27 @@ class MobilityForecastService:
         else:
             # factor_norm == "holiday"
             if isinstance(model, HistGBRForecaster):
-                feats: pd.DataFrame = fc.metadata["features"].iloc[[row_idx]].copy()
-                orig_hol = float(feats["holiday"].iloc[0])
-                pert_hol = 0.0 if orig_hol >= 0.5 else 1.0
-                feats["holiday"] = pert_hol
-                if pert_hol == 1.0:
-                    feats["workingday"] = 0.0
+                feats24: pd.DataFrame = fc.metadata["features"].copy()
+                orig_hol = float(feats24["holiday"].iloc[row_idx])
+                if sched_override == "simulate_holiday":
+                    pert_hol = 1.0
+                    feats24["holiday"] = 1.0
+                    feats24["workingday"] = 0.0
+                elif sched_override == "simulate_workday":
+                    pert_hol = 0.0
+                    feats24["holiday"] = 0.0
+                    feats24["workingday"] = 1.0
+                    if "is_weekend" in feats24.columns:
+                        feats24["is_weekend"] = 0.0
+                else:
+                    pert_hol = 0.0 if orig_hol >= 0.5 else 1.0
+                    feats24["holiday"] = pert_hol
+                    if pert_hol == 1.0:
+                        feats24["workingday"] = 0.0
                 assert model.estimator is not None
-                new_pred = float(np.clip(model.estimator.predict(feats)[0], 0.0, None))
+                arr24 = np.clip(model.estimator.predict(feats24), 0.0, None)
+                pert_24h = [round(float(x), 1) for x in arr24]
+                new_pred = float(pert_24h[row_idx])
                 delta = new_pred - orig_pred
                 exp_dir: Literal["increase", "decrease", "indeterminate"] = (
                     "decrease" if pert_hol == 1.0 else "increase"
@@ -926,15 +1053,10 @@ class MobilityForecastService:
                 agreement_with_explanation=agree,
             )
 
-        # Build full model-specific audit checks list
+        # Build full model-specific audit checks list (cached per model/date/hour)
         if isinstance(model, HistGBRForecaster):
-            suite = validate_histgbr_perturbations(
-                model,
-                fc.metadata["features"],
-                fc.timestamps,
-                history=history,
-                peak_row_idx=row_idx,
-            )
+            suite = _load_cached_perturbation_suite(model_key, date_str, row_idx)
+            assert suite is not None
             results = []
             for r in suite.results:
                 _, item_cited, item_agree = _cite_and_agreement(
@@ -1003,6 +1125,7 @@ class MobilityForecastService:
         inv_cnt = sum(1 for r in results if r.status == "INVALID_TEST")
         conclusive = passed_cnt + failed_cnt
 
+        pert_daily_total = round(float(sum(pert_24h)), 1)
         return PerturbationValidationResponse(
             forecast_id=forecast_id,
             forecast_date=date_str,
@@ -1011,6 +1134,12 @@ class MobilityForecastService:
             target_hour=target_hour,
             requested_factor=factor_norm,
             shift_pct=float(req.shift_pct),
+            schedule_override=sched_override,
+            original_daily_total=orig_daily_total,
+            perturbed_daily_total=pert_daily_total,
+            daily_delta=round(pert_daily_total - orig_daily_total, 1),
+            original_24h=orig_24h,
+            perturbed_24h=pert_24h,
             live_probe=live_probe,
             total_checks=total,
             passed_checks=passed_cnt,

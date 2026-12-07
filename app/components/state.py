@@ -36,6 +36,8 @@ __all__ = [
     "load_explanation_validation_json",
     "load_model_comparison_df",
     "load_tuning_experiments_df",
+    "load_weather_ablation_df",
+    "load_weather_ablation_json",
     "run_forecast_perturbations",
 ]
 
@@ -96,6 +98,24 @@ def load_tuning_experiments_df() -> pd.DataFrame:
 def load_explanation_validation_json() -> dict[str, Any]:
     """Load persisted perturbation validation report."""
     path = DEFAULT_CONFIG.reports_dir / "explanation_validation.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@st.cache_data(show_spinner=False)
+def load_weather_ablation_df() -> pd.DataFrame:
+    """Load weather realism ablation table across the 28-day holdout."""
+    path = DEFAULT_CONFIG.reports_dir / "weather_ablation.csv"
+    if not path.exists():
+        return pd.DataFrame()
+    return pd.read_csv(path)
+
+
+@st.cache_data(show_spinner=False)
+def load_weather_ablation_json() -> dict[str, Any]:
+    """Load weather realism ablation and physical fleet impact JSON."""
+    path = DEFAULT_CONFIG.reports_dir / "weather_ablation.json"
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
@@ -170,6 +190,7 @@ def run_forecast_perturbations(
     factor: str = "lag_168h",
     shift_pct: float = 25.0,
     target_hour: int | None = None,
+    schedule_override: str = "keep",
 ) -> dict[str, Any]:
     """Execute live counterfactual perturbation validation via FastAPI `/forecasts/{id}/perturbations`."""
     return get_api_client().run_perturbations(
@@ -177,4 +198,5 @@ def run_forecast_perturbations(
         factor=factor,
         shift_pct=shift_pct,
         target_hour=target_hour,
+        schedule_override=schedule_override,
     )

@@ -1,6 +1,6 @@
 # Problem Analysis — Mobility Demand Modeling System
 
-## 1. What Problem Are We Solving?
+## 1. What Problem Am I Solving?
 
 A city bike-share operator needs to predict **hourly bike rental demand (`cnt`) for all 24 hours of the next calendar day** (`00:00` through `23:00`) before that target day begins. In addition to numeric forecasts, operations staff need **model-faithful, plain-language explanations**, **honest uncertainty signals on unusual days**, and **actionable aggregate operational recommendations** so they can schedule fleet preparation and redistribution ahead of demand peaks.
 

@@ -48,7 +48,7 @@ All Phase 3 hypotheses were formulated strictly from pre-test validation diagnos
 4. **Ensemble Blending (`EXP-36-EQBLEND`, `EXP-36-OPTBLEND`):** Fold-1 simplex weights (`0.75 HistGBR + 0.25 MSTL`) improved Fold 1 (`47.94` vs `49.91`) **but failed to generalize to Fold 2** (`57.65` vs `56.14`, RMSE `90.85` vs `89.85`), while increasing runtime `5x` (`72.31s`) and complicating direct `TreeSHAP` explainability.
 5. **Origin-Lagged Weather (`EXP-33-HISTWX`) vs. Production `TUNE-C4` (`EXP-BASE-C4`):**
    - `EXP-33-HISTWX` was the only candidate to improve MAE on both pre-test folds (`49.10` vs `49.91`, `55.12` vs `56.14`) and reduced Fold 2 underprediction asymmetry (`49.10%` vs `52.84%`).
-   - **However, we retain `hist_gradient_boosting (TUNE-C4)` unchanged for production** based on disciplined cost–benefit engineering:
+   - **However, I retain `hist_gradient_boosting (TUNE-C4)` unchanged for production** based on disciplined cost–benefit engineering:
      - Fold 2 RMSE showed no improvement (`89.9709` vs `89.8529`) and Peak MAE improved by `< 0.1` (`114.77` vs `114.86`).
      - Training/evaluation runtime jumped `+70%` (`24.46s` vs `14.41s` per fold).
      - `TUNE-C4` maintains strict independence from live meteorological feeds, zero missing-weather fallback risk, direct counterfactual validation parity (`3/3` holiday checks), and clean zero-weather separation. Quantifying `EXP-33-HISTWX` establishes empirically that *prior-day* weather persistence adds only `~1.0` MAE, whereas integrating genuine *24h-ahead numerical weather forecasts* is the true high-leverage upgrade for severe weather days (`weathersit=3`, MAE `95.30`).

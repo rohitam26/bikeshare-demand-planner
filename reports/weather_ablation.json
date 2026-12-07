@@ -1,0 +1,71 @@
+{
+  "test_date_range": "2012-12-04 to 2012-12-31",
+  "regimes": [
+    {
+      "regime_id": "Regime A",
+      "regime_name": "Strict (D-1) 23:00:00 Zero-Sensor Origin Lock (Production TUNE-C4)",
+      "leakage_status": "100% Legitimate <= (D-1) 23:00:00 (Production Default)",
+      "test_mae": 41.1099,
+      "test_rmse": 68.284,
+      "test_bias": 10.7883,
+      "peak_hours_mae": 84.1745,
+      "severe_weather_mae": 95.2987,
+      "n_observed": 670,
+      "runtime_sec": 94.8131,
+      "notes": "Zero target-day weather columns accessed; immune to weather feed outages."
+    },
+    {
+      "regime_id": "Regime B1",
+      "regime_name": "Strictly Causal Pre-Origin Weather Persistence (<= (D-1) 23:00:00, EXP-33-HISTWX)",
+      "leakage_status": "100% Legitimate <= (D-1) 23:00:00 (Not Promoted)",
+      "test_mae": 42.4991,
+      "test_rmse": 70.8049,
+      "test_bias": 10.4256,
+      "peak_hours_mae": 93.0005,
+      "severe_weather_mae": 97.8683,
+      "n_observed": 670,
+      "runtime_sec": 25.17,
+      "notes": "Uses strictly t-24h & origin 24h-mean historical weather (Fold-2 MAE 55.12 vs 56.14 baseline, +70% runtime); omitted in production because lag_24h demand already absorbs prior-day weather."
+    },
+    {
+      "regime_id": "Regime B2",
+      "regime_name": "Synthetic Perturbed-Truth NWP Sensitivity Proxy (+/-2C / +/-8% noise \u2014 Non-Operational)",
+      "leakage_status": "Non-Operational Sensitivity Proxy (Uses Perturbed Target Weather)",
+      "test_mae": 35.8708,
+      "test_rmse": 59.9715,
+      "test_bias": 8.5146,
+      "peak_hours_mae": 75.551,
+      "severe_weather_mae": 64.0012,
+      "n_observed": 670,
+      "runtime_sec": 24.41,
+      "notes": "Excluded from production: UCI lacks archived NWP forecasts, so adding noise to target-day hour.csv weather still uses post-origin truth (illustrates potential NWP uplift ceiling only)."
+    },
+    {
+      "regime_id": "Regime C",
+      "regime_name": "Oracle Observed Target-Day Weather (Theoretical Upper Bound \u2014 Non-Operational)",
+      "leakage_status": "Non-Operational Oracle Leakage Upper Bound",
+      "test_mae": 33.9003,
+      "test_rmse": 53.2116,
+      "test_bias": 5.4043,
+      "peak_hours_mae": 70.3587,
+      "severe_weather_mae": 48.1352,
+      "n_observed": 670,
+      "runtime_sec": 23.81,
+      "notes": "Uses realized UCI target-day temp/atemp/hum/windspeed/weathersit; prohibited at forecast origin."
+    }
+  ],
+  "fleet_operational_impact": {
+    "peak_hours_count": 84,
+    "peak_unmet_rentals_seasonal_naive": 1781.0,
+    "peak_unmet_rentals_histgbr_point": 1992.1,
+    "peak_unmet_rentals_histgbr_q90_buffer": 35.8,
+    "peak_unmet_reduction_q90_vs_naive_pct": 98.0,
+    "peak_unmet_reduction_q90_vs_point_pct": 98.2,
+    "christmas_actual_total": 1013.0,
+    "christmas_seasonal_naive_pred": 5552.0,
+    "christmas_histgbr_pred": 1301.8,
+    "christmas_unnecessary_bike_hours_naive": 4539.0,
+    "christmas_unnecessary_bike_hours_histgbr": 288.8,
+    "christmas_unnecessary_bike_hours_avoided": 4250.2
+  }
+}

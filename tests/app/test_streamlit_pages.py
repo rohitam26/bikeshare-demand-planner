@@ -23,13 +23,24 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
 
     assert len(at.metric) >= 5
     assert len(at.dataframe) >= 2
+    assert len(at.sidebar.button) >= 3
+    assert any("Holdout" in m.value for m in at.metric)
     assert any(
         "AUTO-DISPATCH READY" in m.value or "HUMAN DISPATCH REVIEW REQUIRED" in m.value
         for m in at.markdown
     )
+    assert any("28-Day Test Error Summary" in m.value for m in at.sidebar.markdown)
 
     date_box = at.sidebar.selectbox[0]
     model_box = at.sidebar.selectbox[1]
+
+    # Switch to Christmas Eve (Dec 24) & Dec 26 -> exactly one consolidated warning banner each
+    for u_date in ("2012-12-24", "2012-12-26"):
+        u_opt = next(opt for opt in date_box.options if u_date in opt)
+        date_box.set_value(u_opt).run()
+        assert not at.exception
+        assert len(at.warning) == 1
+        assert len(at.info) == 0
 
     # Switch to Christmas Day -> High Uncertainty warning + HUMAN DISPATCH REVIEW REQUIRED
     holiday_option = next(opt for opt in date_box.options if "2012-12-25" in opt)
@@ -79,3 +90,11 @@ def test_operator_planning_model_lab_and_trust_pages_render() -> None:
         trust.sidebar.selectbox[1].set_value(baseline_opt).run()
         assert not trust.exception
         assert len(trust.metric) >= 4
+        # Select Holiday schedule override on Baseline -> triggers Baseline +0 Bikes Invariance Proof
+        sched_sb = next(
+            sb for sb in trust.selectbox if any("Public Holiday" in str(o) for o in sb.options)
+        )
+        hol_opt = next(opt for opt in sched_sb.options if "Public Holiday" in opt)
+        sched_sb.set_value(hol_opt).run()
+        assert not trust.exception
+        assert any("+0 Bikes" in w.value for w in trust.warning)

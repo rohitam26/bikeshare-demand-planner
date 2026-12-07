@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -197,5 +199,85 @@ def build_runtime_vs_accuracy_chart(comp_df: pd.DataFrame) -> go.Figure:
         yaxis_range=[35, 74],
         height=390,
         margin={"l": 48, "r": 20, "t": 78, "b": 48},
+    )
+    return fig
+
+
+def build_daily_driver_bar_chart(evidences: list[Any], title: str | None = None) -> go.Figure:
+    """Plot horizontal (+/- rentals) driver attributions for the Day-Level explanation panel."""
+    if not evidences:
+        return go.Figure()
+    ordered = sorted(evidences, key=lambda e: abs(float(e.contribution_estimate)))
+    labels = [str(e.human_label) for e in ordered]
+    vals = [float(e.contribution_estimate) for e in ordered]
+    colors = [DESIGN_TOKENS["primary"] if v >= 0 else DESIGN_TOKENS["accent_amber"] for v in vals]
+    fig = go.Figure(
+        go.Bar(
+            x=vals,
+            y=labels,
+            orientation="h",
+            marker_color=colors,
+            text=[f"{v:+,.0f}" for v in vals],
+            textposition="outside",
+            hovertemplate="%{y}: %{x:+.1f} rentals<extra></extra>",
+        )
+    )
+    max_abs = max((abs(v) for v in vals), default=10.0) * 1.28
+    fig.add_vline(x=0.0, line_color=DESIGN_TOKENS["text"], line_width=1)
+    fig.update_layout(
+        **CHART_LAYOUT_DEFAULTS,
+        title={
+            "text": title or "Daily Driver Contributions (+/- Rentals vs. Model Baseline)",
+            "x": 0.0,
+        },
+        xaxis_title="Contribution (Rentals)",
+        yaxis_title="",
+        xaxis_range=[-max_abs, max_abs],
+        height=max(230, 52 * len(labels) + 95),
+        margin={"l": 16, "r": 36, "t": 48, "b": 40},
+    )
+    return fig
+
+
+def build_whatif_comparison_chart(
+    orig_24h: list[float],
+    pert_24h: list[float],
+    model_label: str,
+    whatif_label: str = "Modified What-If 24h Forecast",
+) -> go.Figure:
+    """Overlay original vs. perturbed 24-hour forecasts for counterfactual trust inspection."""
+    hour_labels = [f"{h:02d}:00" for h in range(24)]
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=hour_labels,
+            y=orig_24h,
+            mode="lines+markers",
+            name="Original 24h Forecast",
+            line={"color": DESIGN_TOKENS["primary"], "width": 2.8},
+            marker={"size": 6},
+            hovertemplate="Hour %{x}<br>Original: %{y:.1f} bikes<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hour_labels,
+            y=pert_24h,
+            mode="lines+markers",
+            name=whatif_label,
+            line={"color": DESIGN_TOKENS["accent_amber"], "width": 2.5, "dash": "dash"},
+            marker={"size": 6, "symbol": "diamond"},
+            hovertemplate="Hour %{x}<br>What-If: %{y:.1f} bikes<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        **CHART_LAYOUT_DEFAULTS,
+        title={"text": f"What-If 24-Hour Shift — {model_label}", "x": 0.0},
+        xaxis_title="Target Day Hour",
+        yaxis_title="Predicted Hourly Rentals",
+        hovermode="x unified",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0.0},
+        height=370,
+        margin={"l": 48, "r": 24, "t": 72, "b": 44},
     )
     return fig

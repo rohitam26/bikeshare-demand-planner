@@ -8,6 +8,7 @@ from typing import Any
 from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.data.loader import load_hourly_data
 from mobility_demand.explainability import validate_histgbr_perturbations
+from mobility_demand.explainability.validation import evaluate_28d_concept_group_trust
 from mobility_demand.forecasting.prediction_service import build_tuned_histgbr_from_summary
 from mobility_demand.forecasting.splits import get_forecast_origin, split_final_test_days
 
@@ -33,10 +34,26 @@ def main() -> None:
         )
         reports.append(rep.model_dump())
 
+    trust_metrics_28d = evaluate_28d_concept_group_trust(
+        df,
+        test_dates,
+        lambda: build_tuned_histgbr_from_summary(random_seed=DEFAULT_CONFIG.random_seed),
+    )
+
     DEFAULT_CONFIG.reports_dir.mkdir(parents=True, exist_ok=True)
     out_path = DEFAULT_CONFIG.reports_dir / "explanation_validation.json"
     out_path.write_text(
-        json.dumps({"evaluated_dates": sample_dates, "reports": reports}, indent=2),
+        json.dumps(
+            {
+                "evaluated_dates": sample_dates,
+                "reports": reports,
+                "trust_metrics_28d": {
+                    k: v for k, v in trust_metrics_28d.items() if k != "probe_records"
+                },
+                "concept_group_probes_28d": trust_metrics_28d["probe_records"],
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
     total = sum(r["total_checks"] for r in reports)

@@ -281,7 +281,8 @@ class PerturbationRequest(BaseModel):
         min_length=1,
         max_length=64,
         description=(
-            "Origin-safe factor to perturb ('lag_168h', 'recent_7d_mean', 'holiday', or 'suite'). "
+            "Origin-safe factor to perturb ('lag_168h', 'recent_7d_mean', "
+            "'coherent_momentum', 'holiday', or 'suite'). "
             "Target-day weather and demand columns are rejected with HTTP 422."
         ),
     )
@@ -296,6 +297,10 @@ class PerturbationRequest(BaseModel):
         ge=0,
         le=23,
         description="Target hour (0-23); defaults to the run's top predicted peak hour.",
+    )
+    schedule_override: Literal["keep", "simulate_holiday", "simulate_workday"] = Field(
+        default="keep",
+        description="Optional known-ahead calendar override for live What-If faithfulness checks.",
     )
 
 
@@ -337,6 +342,12 @@ class PerturbationValidationResponse(BaseModel):
     target_hour: int
     requested_factor: str
     shift_pct: float
+    schedule_override: str = "keep"
+    original_daily_total: float = 0.0
+    perturbed_daily_total: float = 0.0
+    daily_delta: float = 0.0
+    original_24h: list[float] = Field(default_factory=list)
+    perturbed_24h: list[float] = Field(default_factory=list)
     live_probe: PerturbationCheckOut
     total_checks: int
     passed_checks: int

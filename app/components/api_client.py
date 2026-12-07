@@ -234,8 +234,13 @@ class MobilityAPIClient:
         factor: str = "lag_168h",
         shift_pct: float = 25.0,
         target_hour: int | None = None,
+        schedule_override: str = "keep",
     ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"factor": factor, "shift_pct": shift_pct}
+        payload: dict[str, Any] = {
+            "factor": factor,
+            "shift_pct": shift_pct,
+            "schedule_override": schedule_override,
+        }
         if target_hour is not None:
             payload["target_hour"] = target_hour
         return self._request("POST", f"/forecasts/{forecast_id}/perturbations", json=payload)
