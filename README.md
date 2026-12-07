@@ -1,6 +1,6 @@
 ![Bike-Share Demand Planner with Explainable Forecasts Banner](docs/assets/project_banner.svg)
 
-# Bike-Share Demand Planner with Explainable Forecasts
+# Project Overview
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)
@@ -67,6 +67,31 @@ flowchart TD
 
 ---
 
+## Interactive Dashboard Views
+
+| Forecast Explorer (`app/Home.py`) | Model Laboratory (`02_Model_Laboratory.py`) |
+| :---: | :---: |
+| ![Forecast Explorer](reports/screenshots/01_forecast_explorer.png)<br/>*Normal workday (`2012-12-14`), quick presets, VerifyMe readiness, 24h interval curve, Top-3 peaks & explanations.* | ![Model Laboratory](reports/screenshots/02_model_laboratory.png)<br/>*28-day holdout comparison (`HistGBR` `41.11 MAE`), runtime trade-off (`199.46s`), tuning, and 4-regime weather audit.* |
+| **Explanation & Trust (`03_Explanation_and_Trust.py`)** | **Operator Planning (`01_Operator_Planning.py`)** |
+| ![Explanation and Trust](reports/screenshots/03_explanation_and_trust.png)<br/>*28-day trust KPIs (`84.0%` sign match, `r=0.9198`, `0` leaks), 27-check audit & live FastAPI What-If tool.* | ![Operator Planning](reports/screenshots/04_operator_planning.png)<br/>*Peak staging windows, calibrated `[q10, q90]` upper buffers, and persistent hypothetical stress scenarios.* |
+
+1. **[Forecast Explorer](app/Home.py):** Sidebar quick demo presets (`Dec 14`, `Dec 25`, `Dec 26`), simultaneous **28-Day Test Error Summary**, confidence regime badge + VerifyMe status (`AUTO-DISPATCH READY` vs. `HUMAN DISPATCH REVIEW REQUIRED`), 4 Day-Level KPIs, 24h chart + 80% interval, Top-3 Peak Hours table, two-wave commuter vs. standby rebalancing guidance, CSV dispatch manifest export, and Day + Peak explanations with factor bar chart.
+2. **[Operator Planning](app/pages/01_Operator_Planning.py):** Peak staging windows, asymmetric upper buffer planning, and hypothetical shortage/surplus scenarios persisted via FastAPI (`POST /scenarios`, `GET /scenarios`).
+3. **[Model Laboratory](app/pages/02_Model_Laboratory.py):** Holdout benchmarks, segmented accuracy, 14 pre-test tuning runs, 4-Regime Weather Realism Ablation table (`A`, `B1`, `B2`, `C`), Physical Fleet Operational Impact metrics, `EXP-33-HISTWX`, and live `/models` registry.
+4. **[Explanation & Trust Center](app/pages/03_Explanation_and_Trust.py):** 28-day trust KPIs, persisted 27-check audit, `<100ms` warm live **What-If Counterfactual Tool** (Ridership Momentum slider + Holiday/Workday override + 24h overlay chart + Baseline `+0 bikes` proof), and `FEATURE_AVAILABILITY_CATALOG` leakage audit.
+
+---
+
+## Forecasting Evidence Gallery
+
+| 28-Day Holdout Forecast & 80% Intervals | Model Accuracy vs. CPU Runtime |
+| :---: | :---: |
+| ![Holdout Forecast and Intervals](reports/figures/05_holdout_forecast_and_intervals.png)<br/>*Daily refit `HistGBR` predictions vs. actuals and 80% pre-test calibrated intervals across Dec 4–31 (`86.42%` coverage).* | ![Model Accuracy and Runtime](reports/figures/06_model_accuracy_and_runtime.png)<br/>*Accuracy and CPU runtime trade-off across `HistGBR` (`41.11`), `SeasonalNaive` (`62.88`), and `MSTL+ARIMA` (`67.39`).* |
+| **Residual & Peak Hour Diagnostics** | **TreeSHAP Drivers & Counterfactual Audit** |
+| ![Residual and Peak Diagnostics](reports/figures/07_residual_and_peak_diagnostics.png)<br/>*Hourly error behavior, commute-peak accuracy, and unmodeled severe-weather/holiday-eve residual boundaries.* | ![SHAP and Perturbation Evidence](reports/figures/08_shap_and_perturbation_evidence.png)<br/>*Grouped TreeSHAP drivers (normal workday vs. Christmas) alongside the 27-check counterfactual audit breakdown.* |
+
+---
+
 ## Explainability & Counterfactual Trust Verification
 
 To avoid black-box storytelling, my explanation pipeline dispatches natively per model family (`TreeSHAP` for `HistGBR`, exact `t-168h` lookup rules for `SeasonalNaive`, and additive trend/daily/weekly decomposition for `MSTL+ARIMA`), translates all features through `FACTOR_GROUP_MAP`, and enforces `assert_no_technical_jargon` so zero internal column identifiers leak to operators.
@@ -100,23 +125,6 @@ Across `14` chronological pre-test runs (`tuning_summary.json`):
 Alongside the 28-day coherent concept-group suite, the 27 individual-lag diagnostic probes across `[12-04, 12-14, 12-25, 12-31]` preserve **`14 PASS, 8 FAIL, 1 INCONCLUSIVE, 4 INVALID_TEST`** (`14/22 = 63.6%` valid conclusive agreement), explicitly surfacing isolated feature-correlation boundaries without hiding failed probes.
 
 </details>
-
----
-
-## Visual Showcase & Four-Page Streamlit Application
-
-| Forecast Explorer (`app/Home.py`) | Model Laboratory (`02_Model_Laboratory.py`) | Explanation & Trust (`03_Explanation_and_Trust.py`) |
-| :---: | :---: | :---: |
-| ![Forecast Explorer](reports/screenshots/01_forecast_explorer.png) | ![Model Laboratory](reports/screenshots/02_model_laboratory.png) | ![Explanation and Trust](reports/screenshots/03_explanation_and_trust.png) |
-
-| 28-Day Holdout Forecast & 80% Intervals | SHAP Drivers & Counterfactual Audit |
-| :---: | :---: |
-| ![Holdout Forecast and Intervals](reports/figures/05_holdout_forecast_and_intervals.png) | ![SHAP and Perturbation Evidence](reports/figures/08_shap_and_perturbation_evidence.png) |
-
-1. **[Forecast Explorer](app/Home.py):** Sidebar quick demo presets (`Dec 14`, `Dec 25`, `Dec 26`), simultaneous **28-Day Test Error Summary**, confidence regime badge + VerifyMe status (`AUTO-DISPATCH READY` vs. `HUMAN DISPATCH REVIEW REQUIRED`), 4 Day-Level KPIs, 24h chart + 80% interval, Top-3 Peak Hours table, two-wave commuter vs. standby rebalancing guidance, CSV dispatch manifest export, and Day + Peak explanations with factor bar chart.
-2. **[Operator Planning](app/pages/01_Operator_Planning.py):** Peak staging windows, asymmetric upper buffer planning, and hypothetical shortage/surplus scenarios persisted via FastAPI (`POST /scenarios`, `GET /scenarios`).
-3. **[Model Laboratory](app/pages/02_Model_Laboratory.py):** Holdout benchmarks, segmented accuracy, 14 pre-test tuning runs, 4-Regime Weather Realism Ablation table (`A`, `B1`, `B2`, `C`), Physical Fleet Operational Impact metrics, `EXP-33-HISTWX`, and live `/models` registry.
-4. **[Explanation & Trust Center](app/pages/03_Explanation_and_Trust.py):** 28-day trust KPIs, persisted 27-check audit, `<100ms` warm live **What-If Counterfactual Tool** (Ridership Momentum slider + Holiday/Workday override + 24h overlay chart + Baseline `+0 bikes` proof), and `FEATURE_AVAILABILITY_CATALOG` leakage audit.
 
 ---
 

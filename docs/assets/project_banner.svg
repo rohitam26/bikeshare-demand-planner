@@ -1,21 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" role="img" aria-label="Bike-Share Demand Planner with Explainable Forecasts banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bike-Share Demand Planner with Explainable Forecasts banner">
   <rect width="1200" height="220" rx="14" fill="#0F172A"/>
+  <!-- Right-column chart grid (x=800 to x=1140) -->
   <g stroke="#1E293B" stroke-width="1">
-    <line x1="60" y1="55" x2="1140" y2="55"/>
-    <line x1="60" y1="110" x2="1140" y2="110"/>
-    <line x1="60" y1="165" x2="1140" y2="165"/>
+    <line x1="800" y1="55" x2="1140" y2="55"/>
+    <line x1="800" y1="110" x2="1140" y2="110"/>
+    <line x1="800" y1="165" x2="1140" y2="165"/>
   </g>
+  <!-- Subtle vertical column divider at x=780 -->
+  <line x1="780" y1="32" x2="780" y2="188" stroke="#334155" stroke-width="1.5"/>
+  <!-- Left-column copy (strictly within x=64..740) -->
+  <text x="64" y="84" fill="#F8FAFC" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.5">Bike-Share Demand Planner</text>
+  <text x="64" y="120" fill="#CBD5E1" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" font-weight="400">Explainable 24-Hour-Ahead Forecasts</text>
+  <text x="64" y="160" fill="#38BDF8" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="600">ORIGIN: D-1 23:00 | HISTGBR MAE: 41.11 | 80% INTERVALS</text>
+  <!-- Right-column forecast graph (strictly within x=800..1140) -->
   <!-- Empirical 80% uncertainty band motif -->
-  <path d="M 760 150 C 810 138, 840 60, 885 72 C 925 82, 955 112, 995 104 C 1035 96, 1065 44, 1105 56 L 1140 86 L 1140 132 L 1105 106 C 1065 96, 1035 138, 995 144 C 955 150, 925 124, 885 118 C 840 112, 810 166, 760 176 Z" fill="#0284C7" fill-opacity="0.22"/>
+  <path d="M 800 154 C 842 142, 870 62, 912 72 C 948 82, 976 112, 1012 104 C 1048 96, 1076 44, 1110 56 L 1140 86 L 1140 132 L 1110 106 C 1076 96, 1048 138, 1012 144 C 976 150, 948 124, 912 118 C 870 112, 842 168, 800 178 Z" fill="#0284C7" fill-opacity="0.22"/>
   <!-- Forecast trajectory -->
-  <path d="M 760 163 C 810 152, 840 86, 885 95 C 925 103, 955 131, 995 124 C 1035 117, 1065 70, 1105 81 L 1140 109" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M 800 166 C 842 155, 870 86, 912 95 C 948 103, 976 131, 1012 124 C 1048 117, 1076 70, 1110 81 L 1140 109" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round"/>
   <!-- Baseline dashed trajectory -->
-  <path d="M 760 166 C 810 158, 840 102, 885 112 C 925 118, 955 139, 995 133 C 1035 128, 1065 94, 1105 102 L 1140 124" fill="none" stroke="#F97316" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
+  <path d="M 800 169 C 842 161, 870 102, 912 112 C 948 118, 976 139, 1012 133 C 1048 128, 1076 94, 1110 102 L 1140 124" fill="none" stroke="#F97316" stroke-width="2" stroke-dasharray="6 6" opacity="0.85"/>
   <!-- Forecast origin marker -->
-  <line x1="760" y1="36" x2="760" y2="184" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 4"/>
-  <circle cx="885" cy="95" r="4.5" fill="#38BDF8"/>
-  <circle cx="1105" cy="81" r="4.5" fill="#38BDF8"/>
-  <text x="64" y="92" fill="#F8FAFC" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="36" font-weight="700" letter-spacing="-0.5">Bike-Share Demand Planner</text>
-  <text x="64" y="130" fill="#CBD5E1" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="18" font-weight="400">Explainable 24-Hour-Ahead Forecasts &amp; Operational Fleet Rebalancing</text>
-  <text x="64" y="168" fill="#38BDF8" font-family="Consolas, Menlo, monospace" font-size="13.5" font-weight="600">ORIGIN t0 = (D-1) 23:00  |  HISTGBR MAE 41.11  |  TREESHAP + 80% PRE-TEST INTERVALS</text>
+  <line x1="800" y1="36" x2="800" y2="184" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <circle cx="912" cy="95" r="4.5" fill="#38BDF8"/>
+  <circle cx="1110" cy="81" r="4.5" fill="#38BDF8"/>
 </svg>
