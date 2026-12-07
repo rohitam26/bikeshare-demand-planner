@@ -1,7 +1,7 @@
 # Assignment Requirements Traceability Matrix
 
 **Official Assignment:** Bike-Share Demand Planner with Explainable Forecasts  
-**Underlying Engineering System:** Mobility Demand Modeling System  
+**Underlying Engineering System:** Bike-Share Demand Planner with Explainable Forecasts  
 **Acceptance Authority:** All platform extensions (Supabase, FastAPI, AWS S3, Colab, MLflow, SHAP, Snowflake, dbt, Docker) must preserve and serve the core forecasting assignment without altering verified holdout metrics or weakening leakage/explainability guarantees.
 
 **Source Note:** Per [`docs/assignment/README.md`](assignment/README.md), `docs/assignment/Bike Share Demand Planner.docx` is not present locally; requirements below reflect the authoritative assignment specification in [`REQUIREMENT_TRACEABILITY.md`](REQUIREMENT_TRACEABILITY.md) and [`ASSIGNMENT_AUDIT.md`](ASSIGNMENT_AUDIT.md).

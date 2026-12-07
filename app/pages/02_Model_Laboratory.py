@@ -21,7 +21,7 @@ from components.state import (
 )
 from components.theme import apply_dashboard_theme, render_page_header
 
-st.set_page_config(page_title="Model Laboratory | Mobility Demand", layout="wide")
+st.set_page_config(page_title="Model Laboratory | Bike-Share Demand Planner", layout="wide")
 apply_dashboard_theme()
 
 render_page_header(

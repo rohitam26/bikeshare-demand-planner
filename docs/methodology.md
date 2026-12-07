@@ -1,4 +1,4 @@
-# Forecasting Methodology — Mobility Demand Modeling System
+# Forecasting Methodology — Bike-Share Demand Planner with Explainable Forecasts
 
 ## 1. Problem & Operational Horizon
 

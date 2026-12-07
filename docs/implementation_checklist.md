@@ -1,8 +1,8 @@
 # 138-Point Master Engineering, Security & Submission Checklist
 
-**Project:** Mobility Demand Modeling System — Bike-Share Demand Planner with Explainable Forecasts
+**Project:** Bike-Share Demand Planner with Explainable Forecasts
 
-**Repository:** `https://github.com/rohitam26/mobility-demand-modeling-system` (Private; `origin` configured, push currently blocked by remote `object-format=sha256` vs. local `sha1`)
+**Repository:** `https://github.com/rohitam26/bikeshare-demand-planner` (Private; `origin` configured, push currently blocked by remote `object-format=sha256` vs. local `sha1`)
 
 **Branches:** `main` (`0258458`), `rap-assignment` (`0cf7900`+)
 
@@ -48,7 +48,7 @@ Status definitions:
 | CHK-006 | Create and develop on `rap-assignment` branch | `VERIFIED` | `rap-assignment` branch | `git branch -vv` | Active branch `rap-assignment` | `dc6c6d0` | — |
 | CHK-007 | Configure `.gitignore` before data/artifact creation | `VERIFIED` | `.gitignore` | `git status --short` | Raw data, `.env`, binaries excluded | `a0988bc` | — |
 | CHK-008 | Create `.env.example` with non-sensitive dummy defaults | `VERIFIED` | `.env.example` | `scripts/security_audit.py` | Zero secrets; safe defaults | `0258458` | — |
-| CHK-009 | Configure `origin` to new private GitHub repository URL | `VERIFIED` | `.git/config` | `git remote -v` | `https://github.com/rohitam26/mobility-demand-modeling-system.git` | `a0988bc` | — |
+| CHK-009 | Configure `origin` to new private GitHub repository URL | `VERIFIED` | `.git/config` | `git remote -v` | `https://github.com/rohitam26/bikeshare-demand-planner.git` | `a0988bc` | — |
 
 ## 2. GitHub Security (12 Items)
 
@@ -193,8 +193,8 @@ Status definitions:
 | CHK-111 | Commit 11: Model Laboratory & Explanation/Trust UI upgrade | `VERIFIED` | `rap-assignment` | `git log --oneline` | `e0f5710` committed | `e0f5710` | — |
 | CHK-112 | Commit 12–15: Security, perturbation remediation, screenshots & hygiene | `VERIFIED` | `rap-assignment` | `git log --oneline` | `24787d4`, `6d33360`, `f79f10c`, `a0988bc` | `a0988bc` | — |
 | CHK-113 | Verify clean working tree with zero untracked junk | `VERIFIED` | Workspace | `git status --short` | Clean before final doc commit | `a0988bc` | — |
-| CHK-114 | Push `main` branch to `origin` | `BLOCKED` | `https://github.com/rohitam26/mobility-demand-modeling-system.git` | `git push -u origin main` | `remote does not support hash algorithm` (`sha256` vs `sha1`) | — | Recreate repo as SHA-1 or convert local to SHA-256 |
-| CHK-115 | Push `rap-assignment` branch to `origin` | `BLOCKED` | `https://github.com/rohitam26/mobility-demand-modeling-system.git` | `git push -u origin rap-assignment` | `remote does not support hash algorithm` (`sha256` vs `sha1`) | — | Push after resolving repo hash mismatch |
+| CHK-114 | Push `main` branch to `origin` | `BLOCKED` | `https://github.com/rohitam26/bikeshare-demand-planner.git` | `git push -u origin main` | `remote does not support hash algorithm` (`sha256` vs `sha1`) | — | Recreate repo as SHA-1 or convert local to SHA-256 |
+| CHK-115 | Push `rap-assignment` branch to `origin` | `BLOCKED` | `https://github.com/rohitam26/bikeshare-demand-planner.git` | `git push -u origin rap-assignment` | `remote does not support hash algorithm` (`sha256` vs `sha1`) | — | Push after resolving repo hash mismatch |
 | CHK-116 | Verify remote branch heads (`git ls-remote --heads origin`) | `BLOCKED` | Remote refs | `git ls-remote --heads origin` | Empty (push blocked) | — | Verify after push |
 | CHK-117 | Verify remote commit SHAs match local `main` & `rap-assignment` | `BLOCKED` | Remote refs | `git branch -vv` | No upstream tracking yet | — | Verify after push |
 | CHK-118 | Open Pull Request `rap-assignment` -> `main` on GitHub | `BLOCKED` | GitHub PR | Push blocked | Branches not yet published | — | Open PR after push |
@@ -222,4 +222,4 @@ Status definitions:
 | CHK-135 | Record ~30s verbatim leakage statement in demo video | `NOT STARTED` | `docs/demo_script.md` | Manual voice-over | Pending user recording | — | Read statement in `demo_script.md` |
 | CHK-136 | Insert verified demo video URL into `README.md` | `NOT STARTED` | `README.md` | Manual update | Placeholder present; no fake link | — | Add URL once video uploaded |
 | CHK-137 | Archive original `Bike Share Demand Planner.docx` in `docs/assignment/` | `NOT STARTED` | `docs/assignment/README.md` | File check | `.docx` not present locally | — | User copy DOCX if desired |
-| CHK-138 | Final GitHub submission verification (repo URL, PR, CI green, video link) | `BLOCKED` | `https://github.com/rohitam26/mobility-demand-modeling-system` | Remote push + CI + demo | Blocked on SHA-1/SHA-256 repo push + demo video | — | Resolve repo hash, push, & add video |
+| CHK-138 | Final GitHub submission verification (repo URL, PR, CI green, video link) | `BLOCKED` | `https://github.com/rohitam26/bikeshare-demand-planner` | Remote push + CI + demo | Blocked on SHA-1/SHA-256 repo push + demo video | — | Resolve repo hash, push, & add video |

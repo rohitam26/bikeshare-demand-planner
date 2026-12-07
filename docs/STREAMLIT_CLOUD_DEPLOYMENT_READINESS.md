@@ -1,6 +1,6 @@
 # Streamlit Community Cloud Deployment-Readiness Assessment
 
-**Target Application:** `app/Home.py` (`Mobility Demand Modeling System`)  
+**Target Application:** `app/Home.py` (`Bike-Share Demand Planner with Explainable Forecasts`)  
 **Assessment Scope:** Static code, dependency, filesystem, secrets, resource, and startup inspection only (**no automatic cloud deployment performed**).
 
 ---

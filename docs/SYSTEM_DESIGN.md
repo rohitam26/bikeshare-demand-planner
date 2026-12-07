@@ -1,6 +1,6 @@
 # As-Built System Design & Architecture
 
-This document describes the **actual implemented architecture** of the **Mobility Demand Modeling System** as verified across source modules, Streamlit entry points, CLI pipelines, persisted artifacts, tests, and GitHub Actions CI. It intentionally excludes hypothetical cloud services or unimplemented production infrastructure.
+This document describes the **actual implemented architecture** of the **Bike-Share Demand Planner with Explainable Forecasts** as verified across source modules, Streamlit entry points, CLI pipelines, persisted artifacts, tests, and GitHub Actions CI. It intentionally excludes hypothetical cloud services or unimplemented production infrastructure.
 
 ---
 
@@ -44,7 +44,7 @@ The system operates strictly as an offline analytical & forecasting workstation/
 ```mermaid
 flowchart LR
     UCI["UCI Machine Learning Repository<br/>(Immutable Bike Sharing Archive)"] -->|scripts/download_data.py| LocalData["Local Raw Dataset<br/>data/raw/hour.csv"]
-    LocalData --> App["Mobility Demand Modeling System<br/>(CLI Scripts + Streamlit UI)"]
+    LocalData --> App["Bike-Share Demand Planner with Explainable Forecasts<br/>(CLI Scripts + Streamlit UI)"]
     Ops["Bike-Share Operations Coordinator<br/>/ ML Reviewer"] <-->|"Selects Date & Model,<br/>Inspects Forecasts & Trust"| App
     App -->|"Persists JSON / CSV /<br/>Parquet / Joblib / PNG"| Artifacts["Local Artifact Store<br/>artifacts/ reports/ experiments/"]
 ```

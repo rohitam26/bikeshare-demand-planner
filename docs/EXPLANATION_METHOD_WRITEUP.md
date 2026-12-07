@@ -1,6 +1,4 @@
-# Explanation Methodology, Limitations & Counterfactual Validation
-
-**Project:** Mobility Demand Modeling System — Bike-Share Demand Planner with Explainable Forecasts
+# Bike-Share Demand Planner with Explainable Forecasts — Explanation Method, Limitations & Validation
 
 **Scope:** Model-faithful, zero-leakage explanations anchored at forecast origin `(D - 1) 23:00:00`.
 

@@ -55,7 +55,7 @@ def run_security_audit(repo_root: Path) -> int:
         full_path = repo_root / rel_path
         if not full_path.is_file() or full_path.stat().st_size > 2_000_000:
             continue
-        if full_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".zip", ".docx"}:
+        if full_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".zip", ".docx", ".pdf"}:
             continue
 
         content = full_path.read_text(encoding="utf-8", errors="ignore")

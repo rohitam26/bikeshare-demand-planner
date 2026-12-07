@@ -35,7 +35,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             engine.dispose()
 
     application = FastAPI(
-        title="Mobility Demand Modeling System API",
+        title="Bike-Share Demand Planner API",
         version="1.0.0",
         description=(
             "Operational REST backend for city-wide 24-hour bike-share demand forecasts "

@@ -47,18 +47,19 @@ def generate_writeup_pdf(
 
         if line.startswith("# ") and not title_drawn:
             title = _clean_md_inline(line[2:])
-            ax.text(
-                0.0,
-                y,
-                title,
-                fontsize=13.5,
-                fontweight="bold",
-                color="#0F172A",
-                va="top",
-                ha="left",
-                family="sans-serif",
-            )
-            y -= 0.026
+            for t_line in textwrap.wrap(title, width=68):
+                ax.text(
+                    0.0,
+                    y,
+                    t_line,
+                    fontsize=12.2,
+                    fontweight="bold",
+                    color="#0F172A",
+                    va="top",
+                    ha="left",
+                    family="sans-serif",
+                )
+                y -= 0.021
             title_drawn = True
             continue
 

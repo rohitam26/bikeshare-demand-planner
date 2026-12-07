@@ -23,7 +23,7 @@ from components.theme import (
 )
 from mobility_demand.features.contract import FEATURE_AVAILABILITY_CATALOG
 
-st.set_page_config(page_title="Explanation & Trust | Mobility Demand", layout="wide")
+st.set_page_config(page_title="Explanation & Trust | Bike-Share Demand Planner", layout="wide")
 apply_dashboard_theme()
 
 render_page_header(

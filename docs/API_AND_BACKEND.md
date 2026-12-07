@@ -1,6 +1,6 @@
 # FastAPI Backend & Operational Persistence Guide
 
-This document covers the **Mobility Demand Modeling System** FastAPI backend (`src/mobility_demand/api/`), its persistence integration (`src/mobility_demand/db/`), and its 4-page Streamlit consumer (`app/`).
+This document covers the **Bike-Share Demand Planner with Explainable Forecasts** FastAPI backend (`src/mobility_demand/api/`), its persistence integration (`src/mobility_demand/db/`), and its 4-page Streamlit consumer (`app/`).
 
 ---
 

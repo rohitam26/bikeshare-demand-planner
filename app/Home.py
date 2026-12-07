@@ -31,7 +31,7 @@ from mobility_demand.recommendations import (
 )
 
 st.set_page_config(
-    page_title="Forecast Explorer | Mobility Demand",
+    page_title="Forecast Explorer | Bike-Share Demand Planner",
     page_icon="🚲",
     layout="wide",
 )

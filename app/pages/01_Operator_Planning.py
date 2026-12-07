@@ -18,7 +18,7 @@ from components.theme import apply_dashboard_theme, render_page_header, render_r
 from mobility_demand.features.calendar import KNOWN_US_HOLIDAYS_2011_2012
 from mobility_demand.forecasting.prediction_service import compute_peak_table_rows
 
-st.set_page_config(page_title="Operator Planning | Mobility Demand", layout="wide")
+st.set_page_config(page_title="Operator Planning | Bike-Share Demand Planner", layout="wide")
 apply_dashboard_theme()
 
 render_page_header(

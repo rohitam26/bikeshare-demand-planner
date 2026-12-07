@@ -1,6 +1,6 @@
 # Assignment Audit
 
-**Project:** Mobility Demand Modeling System — Explainable Time-Series Forecasting for Bike-Share Operations  
+**Project:** Bike-Share Demand Planner with Explainable Forecasts — Explainable Time-Series Forecasting for Bike-Share Operations  
 **Workspace:** `E:\develop\rap-ml-engineering-assignment`  
 **Audit Date:** 2026-12-05  
 

@@ -1,7 +1,7 @@
 # Final Assignment Requirements Traceability Matrix (Phase 0 Freeze)
 
 **Assignment:** Bike-Share Demand Planner with Explainable Forecasts  
-**System:** Mobility Demand Modeling System  
+**System:** Bike-Share Demand Planner with Explainable Forecasts  
 **Audit Date:** 2026-12-05  
 **Audited Branch:** `feat/phase1-supabase-fastapi` (`dbf469b`) vs `main`  
 **Authoritative Spec:** Supplied RAP assignment specification (`PART 1`–`PART 21`); note `docs/assignment/Bike Share Demand Planner.docx` is not stored locally (`docs/assignment/README.md`).

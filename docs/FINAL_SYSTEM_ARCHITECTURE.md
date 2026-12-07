@@ -1,6 +1,6 @@
 # Final Frozen System Architecture (Minimal Assignment-Aligned Design)
 
-**Project:** Bike-Share Demand Planner with Explainable Forecasts (`Mobility Demand Modeling System`)  
+**Project:** Bike-Share Demand Planner with Explainable Forecasts  
 **Freeze Date:** 2026-12-05  
 **Design Principle:** Preserve 100% of the verified forecasting engine and keep infrastructure **strictly proportional** to the assignment requirements—retaining a clean 3-tier architecture (Streamlit UI -> FastAPI Backend -> Forecasting Domain + PostgreSQL/SQLite Persistence) while excluding unnecessary distributed or warehouse infrastructure.
 

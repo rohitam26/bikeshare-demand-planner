@@ -1,4 +1,4 @@
-# System Architecture — Mobility Demand Modeling System
+# System Architecture — Bike-Share Demand Planner with Explainable Forecasts
 
 ## 1. Architectural Principles
 

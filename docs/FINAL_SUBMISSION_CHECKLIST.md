@@ -23,6 +23,6 @@
 - [x] `ruff check .`, `ruff format --check .`, and `pytest` (`28 passed`)
 - [x] GitHub Actions CI configured (`.github/workflows/ci.yml`)
 - [x] Clean incremental milestone commits on `rap-assignment` preserving `main`
-- [ ] **GitHub remote sync:** Push `main` and `rap-assignment` to private repository `https://github.com/rohitam26/mobility-demand-modeling-system.git` and open PR
+- [ ] **GitHub remote sync:** Push `main` and `rap-assignment` to private repository `https://github.com/rohitam26/bikeshare-demand-planner.git` and open PR
 - [ ] **User action required:** Place `Bike Share Demand Planner.docx` in `docs/assignment/` if archiving the original DOCX locally
 - [ ] **User action required:** Record the 3–5 minute demo video using `docs/demo_script.md` and insert the video link into `README.md`

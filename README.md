@@ -1,6 +1,6 @@
-![Mobility Demand Modeling System Banner](docs/assets/project_banner.svg)
+![Bike-Share Demand Planner with Explainable Forecasts Banner](docs/assets/project_banner.svg)
 
-# Mobility Demand Modeling System: Bike-Share Demand Planner with Explainable Forecasts
+# Bike-Share Demand Planner with Explainable Forecasts
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)

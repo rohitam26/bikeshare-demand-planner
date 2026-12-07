@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
+from mobility_demand.config import DEFAULT_CONFIG
 from mobility_demand.data.loader import load_hourly_data
 from mobility_demand.db.migrate import list_sql_migrations, run_migrations
 from mobility_demand.db.repository import UCI_DATASET_SHA256, ForecastRepository
@@ -97,7 +99,23 @@ def test_migrations_and_repository_roundtrip(tmp_path: Path) -> None:
     assert selected.is_selected is True
     assert selected.holdout_mae == pytest.approx(41.1099)
 
-    df = load_hourly_data()
+    raw_csv = DEFAULT_CONFIG.data_raw_dir / "hour.csv"
+    if raw_csv.exists():
+        df = load_hourly_data()
+    else:
+        import numpy as np
+
+        ts = pd.date_range("2012-11-17 00:00:00", periods=45 * 24, freq="1h")
+        hrs = ts.hour.to_numpy()
+        is_wd = (ts.day_of_week < 5).astype(int)
+        cnt = np.where(
+            is_wd == 1,
+            30.0
+            + 280.0 * np.exp(-((hrs - 8) ** 2) / 3.0)
+            + 340.0 * np.exp(-((hrs - 17) ** 2) / 3.5),
+            20.0 + 210.0 * np.exp(-((hrs - 13) ** 2) / 8.0),
+        )
+        df = pd.DataFrame({"timestamp": ts, "cnt": np.round(cnt, 1)})
     model = build_selectable_model("seasonal_naive_weekly", random_seed=42)
     calibrator = ResidualCalibrator(
         q10_by_hour={h: -25.0 for h in range(24)},
