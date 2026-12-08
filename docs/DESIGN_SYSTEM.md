@@ -1,6 +1,6 @@
 # Dashboard Design System Guide
 
-This document describes the **actual implemented design tokens, shared components, responsive layout conventions, and screenshot standards** used across the Streamlit application (`app/Home.py`, `app/pages/`, and `app/components/`).
+This document describes the **actual implemented design tokens, shared components, responsive layout conventions, and screenshot standards** used across the **Bike-Share Demand Planner with Explainable Forecasts** UI (`app/Home.py`, `app/pages/`, and `app/components/`), part of the **Mobility Demand Modeling System**.
 
 ---
 
@@ -103,9 +103,10 @@ Dashboard screenshots stored in `reports/screenshots/` follow these capture rule
 1. Captured directly from the running local application (`uv run streamlit run app/Home.py --server.headless true`) after UI changes settle cleanly (all spinners finished, Plotly SVGs rendered).
 2. Consistent desktop viewport (`1440px` width, `100%` browser zoom), zero DevTools panes, terminal windows, or desktop chrome visible.
 3. Three canonical screenshots curated:
-   - `reports/screenshots/01_forecast_explorer.png` (`2012-12-04`, `HistGBR (Selected Best Model)`)
-   - `reports/screenshots/02_model_laboratory.png` (Holdout table + Accuracy & Runtime charts)
-   - `reports/screenshots/03_explanation_and_trust.png` (Attribution vs. Historical cards + full-width Evidence tables)
+   - `app/pages/01_Operator_Planning.py`, `app/pages/02_Model_Laboratory.py`, `app/pages/03_Explanation_and_Trust.py`, and `app/Home.py` share `DESIGN_TOKENS`, `apply_dashboard_theme()`, and `render_page_header()`.
+- `reports/screenshots/01_forecast_explorer.png` (`2012-12-14` or primary dashboard view, `HistGradientBoosting (Selected Best)`)
+   - `reports/screenshots/02_model_laboratory.png` (Holdout table, Tuning & 4-Regime Weather Realism Audit)
+   - `reports/screenshots/03_explanation_and_trust.png` (28-day Trust Audit + Live What-If Counterfactual Tool)
 
 ---
 

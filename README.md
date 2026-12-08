@@ -4,8 +4,6 @@
   <img src="docs/assets/project_banner.svg" alt="Bike-Share Demand Planner with Explainable Forecasts Banner" width="100%" />
 </p>
 
-<h1>Bike-Share Demand Planner with Explainable Forecasts</h1>
-
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
   <img src="https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
@@ -19,7 +17,7 @@
   <strong>Deliverables at a Glance:</strong>
   <a href="writeup.pdf">1-Page Explanation Write-Up (PDF)</a> &bull;
   <a href="docs/EXPLANATION_METHOD_WRITEUP.md">Explanation Method &amp; Validation (Markdown)</a> &bull;
-  <a href="app/Home.py">Forecast Explorer (<code>app/Home.py</code>)</a> &bull;
+  <a href="app/Home.py">Operations Console (<code>app/Home.py</code>)</a> &bull;
   <a href="app/pages/01_Operator_Planning.py">Operator Planning</a> &bull;
   <a href="app/pages/02_Model_Laboratory.py">Model Laboratory</a> &bull;
   <a href="app/pages/03_Explanation_and_Trust.py">Explanation &amp; Trust</a> &bull;
@@ -28,7 +26,11 @@
 
 </div>
 
-An end-to-end machine learning forecasting and decision-support platform for hourly bike-share demand planning. I designed the pipeline around a strict `(D-1) 23:00` forecast origin, calibrated 80% uncertainty bounds, model-faithful TreeSHAP and decomposition explanations verified against counterfactual perturbations, a FastAPI + PostgreSQL/SQLite persistence backend, and a four-page Streamlit operator dashboard.
+# Bike-Share Demand Planner with Explainable Forecasts
+
+An explainable 24-hour-ahead bike-share demand forecasting and operational planning system, implemented as the **Mobility Demand Modeling System**.
+
+I designed the forecasting, uncertainty calibration, and persistence pipeline around a strict `(D-1) 23:00` forecast origin, empirically calibrated 80% uncertainty bounds, model-faithful TreeSHAP and time-series decomposition explanations verified against live counterfactual perturbations, a FastAPI + SQLAlchemy backend, and a card-based Streamlit operator console.
 
 ---
 
@@ -86,13 +88,13 @@ flowchart TD
 
 ## Interactive Dashboard Views
 
-| Forecast Explorer (`app/Home.py`) | Model Laboratory (`02_Model_Laboratory.py`) |
+| Operations Console & Tabs (`app/Home.py`) | Model Laboratory (`02_Model_Laboratory.py`) |
 | :---: | :---: |
-| ![Forecast Explorer](reports/screenshots/01_forecast_explorer.png)<br/>*Normal workday (`2012-12-14`), quick presets, VerifyMe readiness, 24h interval curve, Top-3 peaks & explanations.* | ![Model Laboratory](reports/screenshots/02_model_laboratory.png)<br/>*28-day holdout comparison (`HistGBR` `41.11 MAE`), runtime trade-off (`199.46s`), tuning, and 4-regime weather audit.* |
+| ![Operations Console](reports/screenshots/01_forecast_explorer.png)<br/>*Normal workday (`2012-12-14`), quick presets, qualitative reliability & VerifyMe readiness, 3 interactive tabs, and 24h interval curve.* | ![Model Laboratory](reports/screenshots/02_model_laboratory.png)<br/>*28-day holdout comparison (`HistGBR` `41.11 MAE`), runtime trade-off (`199.46s`), tuning, and 4-regime weather audit.* |
 | **Explanation & Trust (`03_Explanation_and_Trust.py`)** | **Operator Planning (`01_Operator_Planning.py`)** |
 | ![Explanation and Trust](reports/screenshots/03_explanation_and_trust.png)<br/>*28-day trust KPIs (`84.0%` sign match, `r=0.9198`, `0` leaks), 27-check audit & live FastAPI What-If tool.* | ![Operator Planning](reports/screenshots/04_operator_planning.png)<br/>*Peak staging windows, calibrated `[q10, q90]` upper buffers, and persistent hypothetical stress scenarios.* |
 
-1. **[Forecast Explorer](app/Home.py):** Sidebar quick demo presets (`Dec 14`, `Dec 25`, `Dec 26`), simultaneous **28-Day Test Error Summary**, confidence regime badge + VerifyMe status (`AUTO-DISPATCH READY` vs. `HUMAN DISPATCH REVIEW REQUIRED`), 4 Day-Level KPIs, 24h chart + 80% interval, Top-3 Peak Hours table, two-wave commuter vs. standby rebalancing guidance, CSV dispatch manifest export, and Day + Peak explanations with factor bar chart.
+1. **[Operations Console (`app/Home.py`)](app/Home.py):** Card-based console with 3 top-level tabs (`Daily Demand Planner`, `Verify Explanations (What-If Check)`, and `Model Comparison & Tuning`), sidebar demo presets (`Dec 14`, `Dec 25`, `Dec 26`), **28-Day Test Error Summary**, qualitative reliability & VerifyMe readiness, 24h interval chart, Top-3 Peak Hours & Rebalancing Schedule CSV export, and Day + Peak explanations.
 2. **[Operator Planning](app/pages/01_Operator_Planning.py):** Peak staging windows, asymmetric upper buffer planning, and hypothetical shortage/surplus scenarios persisted via FastAPI (`POST /scenarios`, `GET /scenarios`).
 3. **[Model Laboratory](app/pages/02_Model_Laboratory.py):** Holdout benchmarks, segmented accuracy, 14 pre-test tuning runs, 4-Regime Weather Realism Ablation table (`A`, `B1`, `B2`, `C`), Physical Fleet Operational Impact metrics, `EXP-33-HISTWX`, and live `/models` registry.
 4. **[Explanation & Trust Center](app/pages/03_Explanation_and_Trust.py):** 28-day trust KPIs, persisted 27-check audit, `<100ms` warm live **What-If Counterfactual Tool** (Ridership Momentum slider + Holiday/Workday override + 24h overlay chart + Baseline `+0 bikes` proof), and `FEATURE_AVAILABILITY_CATALOG` leakage audit.
@@ -120,7 +122,7 @@ Audited across all **28 holdout days (`2012-12-04` to `2012-12-31`)** in [report
 - **Baseline `+0 Bikes` Invariance Proof:** Toggling tomorrow's holiday schedule in `03_Explanation_and_Trust.py` (`POST /forecasts/{id}/perturbations`) moves `HistGBR` decisively while producing an exact **`+0 bikes` change** on `Seasonal Naive`.
 
 <details>
-<summary>Deep Dive: 4-Regime Weather Realism Ablation, Tuning Summary & 27-Check Individual Audit</summary>
+<summary>What I Tried, What Failed, and What I Kept (Pre-Test Tuning, Weather Realism & 27-Check Audit)</summary>
 
 ### 1. Four-Regime Weather Realism Ablation (`reports/weather_ablation.csv`)
 | Tier | Regime Name | Governance & Origin Validity | 28d MAE | 28d RMSE | Peak MAE | Storm MAE (`ws>=3`) |
@@ -156,10 +158,12 @@ The repository includes a 4:15 voice-over walkthrough script covering all 6 requ
 
 ## Reproducibility Command Center
 
-All local workflows use `uv` so Python `3.12` dependencies resolve deterministically from [uv.lock](uv.lock) and [pyproject.toml](pyproject.toml). Leaving `MOBILITY_DATABASE_URL` unset triggers automatic SQLite persistence locally, while setting it connects cleanly to PostgreSQL/Supabase (`supabase/` migrations).
+All local workflows use `uv` so Python `3.12` dependencies resolve deterministically from [uv.lock](uv.lock) and [pyproject.toml](pyproject.toml). Leaving `MOBILITY_DATABASE_URL` unset triggers automatic SQLite persistence locally, while setting it connects cleanly to PostgreSQL/Supabase (`supabase/` migrations). Launching `uv run streamlit run app/Home.py` also runs the FastAPI prediction & What-If service automatically in-process when no external `uvicorn` server is started.
 
 ```powershell
-# 1. Install locked project & dev dependencies
+# 1. Clone canonical repository & install locked dependencies
+git clone https://github.com/rohitam26/mobility-demand-modeling-system.git
+cd mobility-demand-modeling-system
 uv sync
 
 # 2. Validate dataset integrity & execute FastAPI + Streamlit locally

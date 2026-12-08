@@ -34,7 +34,7 @@ apply_dashboard_theme()
 
 render_page_header(
     "Operator Planning & Capacity Stress Testing",
-    "Aggregate peak preparation, rebalancing staging windows, and hypothetical network capacity simulations via FastAPI.",
+    "Bike-Share Demand Planner (Mobility Demand Modeling System) — Aggregate peak preparation, rebalancing staging windows, and hypothetical capacity scenarios.",
 )
 
 try:

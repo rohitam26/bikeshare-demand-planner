@@ -42,9 +42,9 @@ __all__ = [
 ]
 
 MODEL_LABELS: dict[str, str] = {
-    "hist_gradient_boosting": "HistGBR (Selected Best Model)",
-    "seasonal_naive_weekly": "Seasonal Naive Baseline (t-168h)",
-    "classical_mstl_arima": "MSTL + ARIMA (Classical Benchmark)",
+    "hist_gradient_boosting": "HistGradientBoosting (Selected Best)",
+    "seasonal_naive_weekly": "Seasonal Naive (Same Hour Last Week Baseline)",
+    "classical_mstl_arima": "Classical MSTL + ARIMA",
 }
 
 

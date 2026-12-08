@@ -4,7 +4,7 @@ Concise chronological log of real engineering actions, verification checks, and 
 
 ## 2026-12-05 — Milestone 1: Project Foundation & Git Diagnosis
 - Audited `E:\develop\rap-ml-engineering-assignment`: confirmed `docs/assignment/` directory exists without `Bike Share Demand Planner.docx`, and `.git` was not initialized (explaining prior `fatal: not a git repository` error).
-- Initialized Git repository on `main` and configured `origin` (initially intended as `rohitam26/applied-ml-engineering.git`, later updated to private `https://github.com/rohitam26/bikeshare-demand-planner.git` once created).
+- Initialized Git repository on `main` and configured `origin` (initially intended as `rohitam26/applied-ml-engineering.git`, later updated to private `https://github.com/rohitam26/mobility-demand-modeling-system.git` once created).
 - Checked `git ls-remote`: remote currently returns `Repository not found` (logged in `docs/RISK_REGISTER.md` as `RSK-05`; local commits proceed cleanly until remote is created/accessible).
 - Configured Python `3.12.16` via `uv`, `pyproject.toml`, `.gitignore`, `.env.example`, GitHub Actions CI, and assignment audit/architecture documentation.
 - Verified `uv sync --dev`, `ruff`, `pytest` (2 passed), and `shap.TreeExplainer` compatibility.
@@ -50,7 +50,7 @@ Concise chronological log of real engineering actions, verification checks, and 
 - Polished Model Laboratory scatter chart label placement and captured + visually verified 3 live Streamlit screenshots (`reports/screenshots/*.png`).
 
 ## 2026-12-05 — Advanced ML Experiments & Production Readiness Audit
-- Diagnosed remote GitHub push blocker via `GIT_TRACE_PACKET=1 git ls-remote origin`: remote empty repository (`rohitam26/bikeshare-demand-planner.git`) advertises `object-format=sha256` whereas local history uses `sha1` (preserved intact without history rewrite).
+- Diagnosed remote GitHub push blocker via `GIT_TRACE_PACKET=1 git ls-remote origin`: remote empty repository (`rohitam26/mobility-demand-modeling-system.git`) advertises `object-format=sha256` whereas local history uses `sha1` (preserved intact without history rewrite).
 - Executed Phase 3.1 & 3.2 diagnostics (`scripts/run_adversarial_and_residual_analysis.py`): quantified 5-fold adversarial ROC-AUC (`1.0`), pre-test vs. December weather shift (`temp 0.5041 -> 0.3184`), train-vs-validation gap (`21.55` vs `56.14` MAE), genuine outlier events (Hurricane Sandy `2012-10-29 cnt=22`, summer/fall `workingday=1` peaks `943..977`), and segmented holdout residuals (`weathersit=3` MAE `95.30`, `2012-12-24` anomalies).
 - Executed Phase 3.3–3.6 multi-fold chronological experiments (`scripts/run_advanced_experiments.py`, 8 runs across Fold 1 & Fold 2); scientifically retained `hist_gradient_boosting (TUNE-C4)` unchanged over calendar interactions, origin-lagged weather, Stage-2 Ridge residual correction, peak sample weighting, `q=0.60` quantile loss, and equal/simplex-optimized multi-model blends.
 - Added ML readiness audit suite (`docs/ADVANCED_MODEL_IMPROVEMENTS.md`, `docs/DATA_QUALITY_AUDIT.md`, `docs/OVERFITTING_AND_RESIDUAL_ANALYSIS.md`, `docs/REPRODUCIBILITY.md`, `docs/DRIFT_MONITORING.md`, `docs/OPERATIONAL_READINESS.md`, `docs/ADDITIONAL_ML_CHECKLIST.md`) and updated `README.md`.

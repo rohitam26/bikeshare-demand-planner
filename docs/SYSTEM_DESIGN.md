@@ -1,12 +1,12 @@
 # As-Built System Design & Architecture
 
-This document describes the **actual implemented architecture** of the **Bike-Share Demand Planner with Explainable Forecasts** as verified across source modules, Streamlit entry points, CLI pipelines, persisted artifacts, tests, and GitHub Actions CI. It intentionally excludes hypothetical cloud services or unimplemented production infrastructure.
+This document describes the **actual implemented architecture** of the **Bike-Share Demand Planner with Explainable Forecasts** (**Mobility Demand Modeling System**, `src/mobility_demand/`) as verified across source modules, FastAPI service endpoints, Streamlit entry points, CLI pipelines, persisted artifacts, tests, and GitHub Actions CI. It intentionally excludes unimplemented external telemetry or station-level dispatch systems.
 
 ---
 
 ## 1. System Overview
 
-The system generates leakage-free, explainable 24-hour-ahead hourly bike-share demand forecasts (`00:00`–`23:00` for day $D$) strictly from information available at `forecast_origin` $t_0(D) = (D - 1)\ 23{:}00{:}00$. It runs locally via Python CLI scripts (`scripts/`) and an interactive 3-page Streamlit application (`app/`) backed by the installable `mobility_demand` package (`src/mobility_demand/`).
+The system generates leakage-free, explainable 24-hour-ahead hourly bike-share demand forecasts (`00:00`–`23:00` for day $D$) strictly from information available at `forecast_origin` $t_0(D) = (D - 1)\ 23{:}00{:}00$. It runs locally via Python CLI scripts (`scripts/`), a FastAPI + SQLAlchemy backend (`src/mobility_demand/api/` & `db/`), and a 4-page interactive Streamlit operations console (`app/`) backed by the installable `mobility_demand` package (`src/mobility_demand/`).
 
 ---
 
@@ -32,8 +32,8 @@ The system generates leakage-free, explainable 24-hour-ahead hourly bike-share d
 | **Explainability Engine** | `src/mobility_demand/explainability/` (`feature_attribution.py`, `baseline_explanation.py`, `natural_language.py`, `validation.py`, `schema.py`) | Generates `DailyForecastExplanation` (`TreeSHAP` grouped via `FACTOR_GROUP_MAP`, `t-168h` lookup, `MSTL` additive components), checks `FORBIDDEN_OPERATOR_JARGON`, and runs `validate_histgbr_perturbations`. |
 | **Uncertainty & Advisor** | `src/mobility_demand/uncertainty/calibrator.py`, `recommendations/operator_advisor.py` | Calibrates pre-test hourly `[q10, q90]` residual intervals (`ResidualCalibrator`), signals holiday/shift uncertainty (`DayReliabilityAssessment`), and generates aggregate fleet staging windows (`OperationalRecommendation`). |
 | **CLI Scripts** | `scripts/*.py` | Standalone pipelines for acquisition, validation, EDA, tuning, 28d evaluation, counterfactual audit, diagnostics, figure generation, and security scanning. |
-| **Streamlit Dashboard** | `app/Home.py`, `app/pages/01_Model_Laboratory.py`, `app/pages/02_Explanation_and_Trust.py`, `app/components/{state,charts}.py` | Interactive 3-page UI using `@st.cache_data` / `@st.cache_resource` state wrappers over `prediction_service.py` and saved evaluation artifacts. |
-| **Tests & CI** | `tests/{unit,leakage,explainability,app}/`, `.github/workflows/ci.yml` | 30 automated pytest checks (including Streamlit `AppTest` & leakage invariance) executed locally and on GitHub Actions (`ubuntu-latest`, `contents: read`). |
+| **Streamlit & FastAPI App** | `app/Home.py`, `app/pages/01_Operator_Planning.py`, `02_Model_Laboratory.py`, `03_Explanation_and_Trust.py`, `app/components/{api_client,state,charts}.py` | Interactive 4-page operations UI consuming FastAPI endpoints (`api_client.py`, with automatic in-process ASGI fallback) and saved evaluation artifacts. |
+| **Tests & CI** | `tests/{unit,leakage,explainability,app}/`, `.github/workflows/ci.yml` | 45+ automated pytest checks (including FastAPI, DB migrations, Streamlit `AppTest`, and leakage invariance) executed locally and on GitHub Actions (`ubuntu-latest`, `contents: read`). |
 
 ---
 
@@ -86,21 +86,23 @@ flowchart TB
     end
 
     subgraph Presentation["4. Streamlit Presentation & Visual Reporting"]
-        Home["app/Home.py<br/>(Forecast Explorer)"]
-        Lab["app/pages/01_Model_Laboratory.py"]
-        Trust["app/pages/02_Explanation_and_Trust.py"]
-        State["app/components/state.py<br/>& charts.py"]
+        Home["app/Home.py<br/>(Operations Console + Tabs)"]
+        Plan["app/pages/01_Operator_Planning.py"]
+        Lab["app/pages/02_Model_Laboratory.py"]
+        Trust["app/pages/03_Explanation_and_Trust.py"]
+        State["app/components/state.py<br/>api_client.py & charts.py"]
     end
 
     Splits --> OriginGate
     ArtifactStore --> State
-    RuntimeSvc -->|"DayForecastPackage"| State
+    RuntimeSvc -->|"FastAPI / DayForecastPackage"| State
     State --> Home
+    State --> Plan
     State --> Lab
     State --> Trust
 ```
 
-*Architecture boundary note:* `app/pages/01_Model_Laboratory.py` consumes offline persisted CSV/JSON reports cleanly without triggering live backtests, whereas `app/Home.py` and `app/pages/02_Explanation_and_Trust.py` call `components/state.py -> get_day_forecast_package()` backed by `prediction_service.create_forecast_package_for_day()`.
+*Architecture boundary note:* `app/pages/02_Model_Laboratory.py` consumes offline persisted CSV/JSON reports cleanly without triggering live backtests, whereas `app/Home.py`, `01_Operator_Planning.py`, and `03_Explanation_and_Trust.py` call `components/state.py` backed by FastAPI (`prediction_service.create_forecast_package_for_day()`), automatically falling back in-process via ASGI when no external `uvicorn` host is running.
 
 ---
 
@@ -223,9 +225,10 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Pages["Streamlit UI Pages (app/)"]
-        P1["app/Home.py<br/>Forecast Explorer (Live Switch, Future Date Demo)"]
-        P2["app/pages/01_Model_Laboratory.py<br/>Model Laboratory & Tuning Evidence"]
-        P3["app/pages/02_Explanation_and_Trust.py<br/>Explanation, Perturbation & Feature Contract"]
+        P1["app/Home.py<br/>Operator Console (Planner, What-If, Lab Tabs)"]
+        P2["app/pages/01_Operator_Planning.py<br/>Peak Staging & Scenarios"]
+        P3["app/pages/02_Model_Laboratory.py<br/>Benchmarks, Tuning & Weather Audit"]
+        P4["app/pages/03_Explanation_and_Trust.py<br/>Attribution, Perturbation & Feature Contract"]
     end
 
     subgraph SharedUI["Shared Dashboard Layer (app/components/)"]
@@ -254,9 +257,11 @@ flowchart TB
     P1 --> State
     P1 --> Charts
     P2 --> State
-    P2 --> Charts
     P3 --> State
-    P3 --> CorePkg
+    P3 --> Charts
+    P4 --> State
+    P4 --> Charts
+    P4 --> CorePkg
 
     State --> Fcst
     State --> Data
@@ -266,19 +271,19 @@ flowchart TB
 ```
 
 **Repository Directory & Developer Execution Flow:**
-- `app/`: Streamlit entry point (`Home.py`), `01_Model_Laboratory.py`, `02_Explanation_and_Trust.py`, and shared `components/`.
-- `src/mobility_demand/`: Core domain package (`data`, `features`, `models`, `forecasting`, `evaluation`, `explainability`, `uncertainty`, `recommendations`, `config.py`).
-- `scripts/`, `tests/`, `docs/`, `.github/workflows/`: CLI execution entry points, 30 automated tests, engineering documentation, and `ci.yml` (`ruff`, import smoke check, `pytest`).
+- `app/`: Streamlit entry point (`Home.py`), `01_Operator_Planning.py`, `02_Model_Laboratory.py`, `03_Explanation_and_Trust.py`, and shared `components/` (`api_client.py`, `state.py`, `charts.py`, `theme.py`).
+- `src/mobility_demand/`: Core domain package (`api`, `db`, `data`, `features`, `models`, `forecasting`, `evaluation`, `explainability`, `uncertainty`, `recommendations`, `config.py`).
+- `scripts/`, `tests/`, `docs/`, `.github/workflows/`: CLI execution entry points, 45+ automated tests, engineering documentation, and `ci.yml` (`ruff`, security audit, `pytest`).
 
 ```mermaid
 flowchart LR
-    Clone["git clone / checkout"] --> Env["uv sync --locked --dev<br/>(Python 3.12, 65 packages)"]
+    Clone["git clone / checkout"] --> Env["uv sync --locked --dev<br/>(Python 3.12)"]
     Env --> Down["uv run python scripts/download_data.py<br/>-> data/raw/hour.csv"]
     Down --> Val["uv run python scripts/validate_data.py<br/>-> reports/data_validation.json"]
     Val --> Eval["uv run python scripts/run_evaluation.py<br/>-> artifacts/evaluation/ & reports/"]
-    Val --> QA["Local Quality Gates<br/>ruff check . | ruff format --check .<br/>pytest (30) | security_audit.py"]
+    Val --> QA["Local Quality Gates<br/>ruff check . | ruff format --check .<br/>pytest (45+) | security_audit.py"]
     Eval --> UI["uv run streamlit run app/Home.py"]
-    QA --> Push["git push origin rap-assignment"]
+    QA --> Push["git push origin main"]
     Push --> CI["GitHub Actions (.github/workflows/ci.yml)<br/>push & pull_request verification"]
 ```
 
@@ -304,7 +309,7 @@ flowchart LR
 ## 13. Reproducibility
 
 - **Determinism:** `ProjectConfig.random_seed = 42` propagates to `HistGBRForecaster` and TreeSHAP background sampling; `uv.lock` guarantees identical dependency versions across clean checkouts (verified via isolated temp-clone tests).
-- **Artifact Recovery:** `app/Home.py` and `02_Explanation_and_Trust.py` check `data/raw/hour.csv` and `pretest_residual_calibrator.joblib` at startup and instruct users to run `scripts/download_data.py` and `scripts/run_evaluation.py` when missing.
+- **Artifact Recovery:** `app/Home.py`, `01_Operator_Planning.py`, and `03_Explanation_and_Trust.py` check `data/raw/hour.csv` and `pretest_residual_calibrator.joblib` at startup and instruct users to run `scripts/download_data.py` and `scripts/run_evaluation.py` when missing.
 
 ---
 
@@ -317,7 +322,7 @@ flowchart LR
 
 ## 15. Non-Goals and Future Architecture Considerations
 
-- **Explicit Non-Goals:** Live station-level dock balancing, vehicle routing optimization, microservice REST APIs, Kubernetes orchestration, GPU training pipelines, and automated README update bots.
+- **Explicit Non-Goals:** Live station-level dock balancing, vehicle routing optimization, multi-region fleet microservices, Kubernetes orchestration, GPU training pipelines, and automated README update bots.
 - **Future Enhancements:**
   1. Ingest genuine *forecasted* 24h numerical weather feeds under a dedicated `KNOWN_AT_ORIGIN_FORECAST` contract version.
   2. Add a known-ahead `is_holiday_eve` calendar feature for future releases without retro-tuning on December 2012.

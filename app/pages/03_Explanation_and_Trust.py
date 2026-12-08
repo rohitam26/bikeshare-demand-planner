@@ -39,7 +39,7 @@ apply_dashboard_theme()
 
 render_page_header(
     "Explanation, Validation & Trust Center",
-    "All live explanations and counterfactual perturbations execute through FastAPI with zero duplicate UI fitting.",
+    "Bike-Share Demand Planner (Mobility Demand Modeling System) — Live FastAPI counterfactual checks, 28-day trust audit, and leakage governance.",
 )
 
 eval_summary = load_evaluation_summary()

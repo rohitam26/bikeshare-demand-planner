@@ -37,7 +37,7 @@ apply_dashboard_theme()
 
 render_page_header(
     "Model Laboratory & Benchmarking",
-    "Untouched 28-day daily-refit holdout results separated clearly from pre-test validation tuning.",
+    "Bike-Share Demand Planner (Mobility Demand Modeling System) — Untouched 28-day holdout benchmarks, pre-test tuning, and 4-tier weather realism audit.",
 )
 
 comp_df = load_model_comparison_df()

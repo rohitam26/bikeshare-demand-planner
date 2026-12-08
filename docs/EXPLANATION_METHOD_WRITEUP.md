@@ -1,6 +1,6 @@
 # Bike-Share Demand Planner with Explainable Forecasts — Explanation Method, Limitations & Validation
 
-**Scope:** Model-faithful, zero-leakage explanations anchored at forecast origin `(D - 1) 23:00:00`.
+**System & Scope:** Implemented on the **Mobility Demand Modeling System** (`src/mobility_demand`); model-faithful, zero-leakage explanations anchored at forecast origin `(D - 1) 23:00:00`.
 
 ---
 

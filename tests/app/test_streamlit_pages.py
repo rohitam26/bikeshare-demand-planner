@@ -49,6 +49,12 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
     assert len(at.warning) >= 1
     assert any("HUMAN DISPATCH REVIEW REQUIRED" in m.value for m in at.markdown)
 
+    # Verify Tab 2 What-If cites schedule when shift=0 and schedule_override != 'keep'
+    at.slider(key="home_whatif_shift").set_value(0).run()
+    at.selectbox(key="home_whatif_schedule").set_value("simulate_holiday").run()
+    assert not at.exception
+    assert any("Day of week and holiday schedule" in m.value for m in at.markdown)
+
     # Switch model to Baseline -> updates cleanly
     baseline_option = next(opt for opt in model_box.options if "Baseline" in opt)
     model_box.set_value(baseline_option).run()
