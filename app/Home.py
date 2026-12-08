@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
-import pandas as pd
+import sys
+from pathlib import Path
+
+_APP_DIR = Path(__file__).resolve().parent
+_SRC_DIR = _APP_DIR.parent / "src"
+for _path in (str(_APP_DIR), str(_SRC_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import pandas as pd  # noqa: E402
+
+# ruff: noqa: E402
 import streamlit as st
 
 from components.charts import build_24h_forecast_chart, build_daily_driver_bar_chart

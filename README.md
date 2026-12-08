@@ -1,15 +1,32 @@
-![Bike-Share Demand Planner with Explainable Forecasts Banner](docs/assets/project_banner.svg)
+<div align="center">
 
-# Project Overview
+<p align="center">
+  <img src="docs/assets/project_banner.svg" alt="Bike-Share Demand Planner with Explainable Forecasts Banner" width="100%" />
+</p>
 
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-4--Page_App-FF4B4B?logo=streamlit&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-HistGradientBoosting-F7931E?logo=scikit-learn&logoColor=white)
-![SHAP](https://img.shields.io/badge/Explainability-SHAP_%2B_Audit-6A1B9A)
-![License](https://img.shields.io/badge/License-Repository_Included-blue)
+<h1>Bike-Share Demand Planner with Explainable Forecasts</h1>
 
-**Deliverables at a Glance:** 📄 [1-Page Explanation Write-Up (PDF)](writeup.pdf) • 📝 [Explanation Method, Limitations & Validation (Markdown)](docs/EXPLANATION_METHOD_WRITEUP.md) • 📊 [Interactive Planning App (`app/Home.py`)](app/Home.py) • 🛠️ [Operator Planning (`01_Operator_Planning.py`)](app/pages/01_Operator_Planning.py) • 🧪 [Model Comparison & Tuning (`02_Model_Laboratory.py`)](app/pages/02_Model_Laboratory.py) • 🔍 [Explanation Validation & Trust Center (`03_Explanation_and_Trust.py`)](app/pages/03_Explanation_and_Trust.py) • 🎥 [Demo Video Walkthrough (4:15)](#demo-video)
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Streamlit-4--Page_App-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit" />
+  <img src="https://img.shields.io/badge/scikit--learn-HistGradientBoosting-F7931E?logo=scikit-learn&logoColor=white" alt="scikit-learn" />
+  <img src="https://img.shields.io/badge/Explainability-SHAP_%2B_Audit-6A1B9A" alt="Explainability" />
+  <img src="https://img.shields.io/badge/License-Repository_Included-blue" alt="License" />
+</p>
+
+<p align="center">
+  <strong>Deliverables at a Glance:</strong>
+  <a href="writeup.pdf">1-Page Explanation Write-Up (PDF)</a> &bull;
+  <a href="docs/EXPLANATION_METHOD_WRITEUP.md">Explanation Method &amp; Validation (Markdown)</a> &bull;
+  <a href="app/Home.py">Forecast Explorer (<code>app/Home.py</code>)</a> &bull;
+  <a href="app/pages/01_Operator_Planning.py">Operator Planning</a> &bull;
+  <a href="app/pages/02_Model_Laboratory.py">Model Laboratory</a> &bull;
+  <a href="app/pages/03_Explanation_and_Trust.py">Explanation &amp; Trust</a> &bull;
+  <a href="#demo-video">Demo Video Walkthrough (4:15)</a>
+</p>
+
+</div>
 
 An end-to-end machine learning forecasting and decision-support platform for hourly bike-share demand planning. I designed the pipeline around a strict `(D-1) 23:00` forecast origin, calibrated 80% uncertainty bounds, model-faithful TreeSHAP and decomposition explanations verified against counterfactual perturbations, a FastAPI + PostgreSQL/SQLite persistence backend, and a four-page Streamlit operator dashboard.
 
@@ -117,9 +134,12 @@ Audited across all **28 holdout days (`2012-12-04` to `2012-12-31`)** in [report
 
 ### 2. Pre-Test Hyperparameter & Feature Tuning (`<= 2012-12-03`)
 Across `14` chronological pre-test runs (`tuning_summary.json`):
-1. **History Window Length:** `365-day rolling` beat Expanding, `180d`, `90d`, and `28d` by avoiding 2011 startup growth drift.
-2. **Lag & Rolling Feature Structure:** `[24, 168, 336]` + origin rolling averages outperformed `[24, 168]` and `[24, 48, 72, 168]`.
-3. **Tree Complexity & Regularization:** `TUNE-C4` (`max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5`, validation MAE `56.14`).
+
+| Tuning Dimension | Winning Choice | Baseline / Alternatives Tested | Pre-Test Validation Metric |
+| :--- | :--- | :--- | :--- |
+| History Window Length | `365-day rolling` | Expanding, `180d`, `90d`, `28d` | Avoided 2011 startup growth drift |
+| Lag & Rolling Structure | `[24, 168, 336]` + origin rolling stats | `[24, 168]`, `[24, 48, 72, 168]` | Lowest rolling-origin lag error |
+| Tree Regularization (`TUNE-C4`) | `max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2=0.5` | Unregularized / deeper sweeps | `val_mae = 56.14` |
 
 ### 3. Representative 4-Day Granular Perturbation Breakdown
 Alongside the 28-day coherent concept-group suite, the 27 individual-lag diagnostic probes across `[12-04, 12-14, 12-25, 12-31]` preserve **`14 PASS, 8 FAIL, 1 INCONCLUSIVE, 4 INVALID_TEST`** (`14/22 = 63.6%` valid conclusive agreement), explicitly surfacing isolated feature-correlation boundaries without hiding failed probes.

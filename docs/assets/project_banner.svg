@@ -10,7 +10,7 @@
   <line x1="780" y1="32" x2="780" y2="188" stroke="#334155" stroke-width="1.5"/>
   <!-- Left-column copy (strictly within x=64..740) -->
   <text x="64" y="84" fill="#F8FAFC" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.5">Bike-Share Demand Planner</text>
-  <text x="64" y="120" fill="#CBD5E1" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" font-weight="400">Explainable 24-Hour-Ahead Forecasts</text>
+  <text x="64" y="120" fill="#CBD5E1" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" font-weight="400">Explainable 24-Hour-Ahead Forecasts &amp; Operational Fleet Rebalancing</text>
   <text x="64" y="160" fill="#38BDF8" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="600">ORIGIN: D-1 23:00 | HISTGBR MAE: 41.11 | 80% INTERVALS</text>
   <!-- Right-column forecast graph (strictly within x=800..1140) -->
   <!-- Empirical 80% uncertainty band motif -->

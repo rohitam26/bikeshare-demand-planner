@@ -272,6 +272,21 @@ def test_api_client_asgi_and_unreachable_http(tmp_path: Path) -> None:
         unreachable.close()
 
 
+def test_api_client_auto_fallback_from_env_connect_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When base_url is omitted, an unreachable MOBILITY_API_BASE_URL auto-falls back in-process."""
+    db_path = tmp_path / "client_env_fallback.db"
+    monkeypatch.setenv("MOBILITY_API_BASE_URL", "http://127.0.0.1:59999")
+    client = MobilityAPIClient(database_url=f"sqlite:///{db_path.as_posix()}")
+    try:
+        health = client.get_health()
+        assert health["status"] == "ok"
+        assert len(client.list_models()["models"]) == 3
+    finally:
+        client.close()
+
+
 def test_openapi_declares_expected_routes() -> None:
     route_paths = {getattr(r, "path", "") for r in api_router.routes}
     assert {

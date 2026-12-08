@@ -153,6 +153,8 @@ class MobilityAPIClient:
     """Client wrapper talking to FastAPI over HTTP or in-process ASGI TestClient."""
 
     def __init__(self, base_url: str | None = None, database_url: str | None = None) -> None:
+        self._explicit_base_url = base_url is not None
+        self._database_url = database_url
         env_url = (
             base_url if base_url is not None else os.getenv("MOBILITY_API_BASE_URL", "")
         ).strip()
@@ -175,10 +177,24 @@ class MobilityAPIClient:
         if self._test_client is not None:
             self._test_client.__exit__(None, None, None)
 
+    def _activate_inprocess_fallback(self) -> TestClient:
+        if self._test_client is None:
+            app = create_app(database_url=self._database_url)
+            self._test_client = TestClient(app)
+            self._test_client.__enter__()
+            self.transport_mode = "in-process FastAPI ASGI (fallback)"
+        return self._test_client
+
     def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         try:
             if self._http_client is not None:
-                resp = self._http_client.request(method, path, **kwargs)
+                try:
+                    resp = self._http_client.request(method, path, **kwargs)
+                except httpx.ConnectError:
+                    if self._explicit_base_url:
+                        raise
+                    client = self._activate_inprocess_fallback()
+                    resp = client.request(method, path, **kwargs)
             else:
                 assert self._test_client is not None
                 resp = self._test_client.request(method, path, **kwargs)
