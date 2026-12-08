@@ -61,16 +61,18 @@ class ForecastRepository:
                 {
                     "model_key": "hist_gradient_boosting",
                     "model_type": "Feature-Based ML",
-                    "version": "1.0.0-tune-c4",
+                    "version": "1.0.0-tune-r5",
                     "artifact_uri": "artifacts/evaluation/pretest_residual_calibrator.joblib",
-                    "artifact_sha256": "205489d6b3036e56e33e9f79cb14e29f51b1bd5362947d658f86358cf746c645",
+                    "artifact_sha256": "9bab0186b49417cab6f5162daad205f90d8ae407ea650c732522d1354f942804",
                     "hyperparameters_json": {
                         "history_days": 365,
-                        "max_leaf_nodes": 31,
-                        "learning_rate": 0.1,
-                        "max_iter": 150,
-                        "min_samples_leaf": 20,
-                        "l2_regularization": 0.5,
+                        "max_leaf_nodes": 45,
+                        "learning_rate": 0.07,
+                        "max_iter": 160,
+                        "min_samples_leaf": 15,
+                        "l2_regularization": 1.0,
+                        "max_bins": 128,
+                        "recency_half_life_days": 150.0,
                         "random_seed": 42,
                     },
                     "feature_config_json": {
@@ -78,8 +80,8 @@ class ForecastRepository:
                         "include_rolling_stats": True,
                         "include_cyclic_calendar": True,
                     },
-                    "holdout_mae": 41.1099,
-                    "holdout_rmse": 68.2840,
+                    "holdout_mae": 39.9218,
+                    "holdout_rmse": 65.4056,
                     "is_selected": True,
                 },
                 {
@@ -119,11 +121,20 @@ class ForecastRepository:
                 existing = session.scalar(
                     select(ModelVersionRecord).where(
                         ModelVersionRecord.model_key == item["model_key"],
-                        ModelVersionRecord.version == item["version"],
                     )
                 )
                 if existing is None:
                     session.add(ModelVersionRecord(**item))
+                else:
+                    existing.model_type = item["model_type"]
+                    existing.version = item["version"]
+                    existing.artifact_uri = item["artifact_uri"]
+                    existing.artifact_sha256 = item["artifact_sha256"]
+                    existing.hyperparameters_json = item["hyperparameters_json"]
+                    existing.feature_config_json = item["feature_config_json"]
+                    existing.holdout_mae = item["holdout_mae"]
+                    existing.holdout_rmse = item["holdout_rmse"]
+                    existing.is_selected = item["is_selected"]
             session.commit()
 
     def list_models(self) -> list[ModelVersionRecord]:

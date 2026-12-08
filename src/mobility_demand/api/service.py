@@ -65,7 +65,7 @@ from mobility_demand.uncertainty.calibrator import (
     HourlyUncertaintyInterval,
 )
 
-CALIBRATOR_ARTIFACT_SHA256 = "205489d6b3036e56e33e9f79cb14e29f51b1bd5362947d658f86358cf746c645"
+CALIBRATOR_ARTIFACT_SHA256 = "9bab0186b49417cab6f5162daad205f90d8ae407ea650c732522d1354f942804"
 
 
 class ResourceNotFoundError(LookupError):
@@ -139,6 +139,22 @@ def _load_verified_calibrator() -> ResidualCalibrator:
     if not isinstance(calibrator, ResidualCalibrator):
         raise TypeError("Loaded calibrator artifact is not a ResidualCalibrator instance.")
     return calibrator
+
+
+@lru_cache(maxsize=6)
+def _load_verified_calibrator_for_model(model_key: str) -> ResidualCalibrator:
+    """Return the pre-test residual calibrator tailored to ``model_key`` when available."""
+    primary = _load_verified_calibrator()
+    if model_key == "hist_gradient_boosting":
+        return primary
+    model_cal_path = (
+        DEFAULT_CONFIG.artifacts_dir / "evaluation" / "calibrators" / f"{model_key}.joblib"
+    )
+    if model_cal_path.exists():
+        calibrator = joblib.load(model_cal_path)
+        if isinstance(calibrator, ResidualCalibrator):
+            return calibrator
+    return primary
 
 
 def _build_default_idempotency_key(req: CreateForecastRequest) -> str:
@@ -360,7 +376,7 @@ class MobilityForecastService:
             raise RuntimeError("Reference dataset metadata missing from database seed.")
 
         raw_df = _load_cached_hourly_dataframe()
-        calibrator = _load_verified_calibrator()
+        calibrator = _load_verified_calibrator_for_model(req.model_key)
         model = build_selectable_model(req.model_key, random_seed=DEFAULT_CONFIG.random_seed)
         pkg = create_forecast_package_for_day(
             full_df=raw_df,

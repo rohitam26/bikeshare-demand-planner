@@ -129,6 +129,14 @@ def _evaluate_weather_regime(
     storm_preds: list[float] = []
     storm_acts: list[float] = []
 
+    summary_path = DEFAULT_CONFIG.experiments_results_dir / "tuning_summary.json"
+    tuning_summary = (
+        json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.exists() else {}
+    )
+    sel_params: dict[str, Any] = tuning_summary.get("selected_model_params", {})
+    half_life = sel_params.get("recency_half_life_days")
+    meta_dates = pd.to_datetime(meta_all["date"])
+
     date_col = meta_all["date"]
     for d in test_dates:
         origin = get_forecast_origin(d)
@@ -142,15 +150,24 @@ def _evaluate_weather_regime(
         y_te = y_all.loc[te_mask]
         ts_te = pd.to_datetime(meta_all.loc[te_mask, "timestamp"])
 
+        sample_weight = None
+        if half_life is not None and float(half_life) > 0:
+            days_ago = np.maximum(
+                0.0,
+                (origin.normalize() - meta_dates.loc[tr_mask]).dt.days.to_numpy(dtype=float),
+            )
+            sample_weight = np.exp(-np.log(2.0) * days_ago / float(half_life))
+
         est = HistGradientBoostingRegressor(
-            max_leaf_nodes=31,
-            learning_rate=0.1,
-            max_iter=150,
-            min_samples_leaf=20,
-            l2_regularization=0.5,
+            max_leaf_nodes=int(sel_params.get("max_leaf_nodes", 31)),
+            learning_rate=float(sel_params.get("learning_rate", 0.1)),
+            max_iter=int(sel_params.get("max_iter", 150)),
+            min_samples_leaf=int(sel_params.get("min_samples_leaf", 20)),
+            l2_regularization=float(sel_params.get("l2_regularization", 0.5)),
+            max_bins=int(sel_params.get("max_bins", 255)),
             random_state=DEFAULT_CONFIG.random_seed,
         )
-        est.fit(X_tr, y_tr)
+        est.fit(X_tr, y_tr, sample_weight=sample_weight)
         pred = np.clip(est.predict(X_te), 0.0, None)
 
         for ts, p_val, a_val in zip(ts_te, pred, y_te, strict=True):
@@ -268,7 +285,7 @@ def main() -> None:
 
     regime_a = {
         "regime_id": "Regime A",
-        "regime_name": "Strict (D-1) 23:00:00 Zero-Sensor Origin Lock (Production TUNE-C4)",
+        "regime_name": "Strict (D-1) 23:00:00 Zero-Sensor Origin Lock (Production TUNE-R5)",
         "leakage_status": "100% Legitimate <= (D-1) 23:00:00 (Production Default)",
         "test_mae": float(hgb_row["mae"]),
         "test_rmse": float(hgb_row["rmse"]),

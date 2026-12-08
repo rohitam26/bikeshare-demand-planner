@@ -130,15 +130,40 @@ def _format_plain_driver_bullet(human_label: str, contribution: float, selected_
     )
 
 
-def _compute_day_mae(pkg: Any) -> float | None:
+def _compute_day_errors(pkg: Any) -> tuple[float | None, float | None]:
     if not pkg.actual_hourly:
-        return None
-    errs = [
-        abs(float(pkg.forecast.predictions[i]) - float(pkg.actual_hourly[h]))
-        for i, h in enumerate(int(ts.hour) for ts in pkg.forecast.timestamps)
-        if h in pkg.actual_hourly
-    ]
-    return (sum(errs) / len(errs)) if errs else None
+        return None, None
+    sq_errs: list[float] = []
+    abs_errs: list[float] = []
+    for i, ts in enumerate(pkg.forecast.timestamps):
+        hr = int(ts.hour)
+        if hr in pkg.actual_hourly:
+            diff = float(pkg.forecast.predictions[i]) - float(pkg.actual_hourly[hr])
+            abs_errs.append(abs(diff))
+            sq_errs.append(diff * diff)
+    if not abs_errs:
+        return None, None
+    mae = sum(abs_errs) / len(abs_errs)
+    rmse = (sum(sq_errs) / len(sq_errs)) ** 0.5
+    return mae, rmse
+
+
+def _compute_day_coverage(pkg: Any) -> tuple[float | None, int, int]:
+    if not pkg.actual_hourly or not pkg.reliability.hourly_intervals:
+        return None, 0, 0
+    iv_by_hr = {int(iv.hour): iv for iv in pkg.reliability.hourly_intervals}
+    hits = 0
+    total = 0
+    for hr, actual_val in pkg.actual_hourly.items():
+        iv = iv_by_hr.get(int(hr))
+        if iv is None:
+            continue
+        total += 1
+        if float(iv.lower_80) <= float(actual_val) <= float(iv.upper_80):
+            hits += 1
+    if total == 0:
+        return None, 0, 0
+    return (hits / total), hits, total
 
 
 def _build_consolidated_unusual_message(
@@ -253,7 +278,27 @@ if not comp_df.empty:
 model_mae_str = f"{model_mae_val:.2f}" if model_mae_val is not None else "N/A"
 model_rmse_str = f"{model_rmse_val:.2f}" if model_rmse_val is not None else "N/A"
 actual_total = sum(pkg.actual_hourly.values()) if pkg.actual_hourly else None
-day_mae_val = _compute_day_mae(pkg)
+day_mae_val, day_rmse_val = _compute_day_errors(pkg)
+day_cov_pct, day_cov_hits, day_cov_total = _compute_day_coverage(pkg)
+
+per_model_cal = (
+    eval_summary.get("per_model_calibration", {}).get(selected_model, {}) if eval_summary else {}
+)
+model_holdout_cov = per_model_cal.get("holdout_coverage_80")
+if model_holdout_cov is None and eval_summary:
+    model_holdout_cov = eval_summary.get("pretest_calibration", {}).get(
+        "out_of_sample_test_coverage_80"
+    )
+model_pretest_cov = float(
+    per_model_cal.get("pretest_coverage_80", rel.calibration_empirical_coverage_80)
+)
+holdout_cov_str = f"{float(model_holdout_cov):.1%}" if model_holdout_cov is not None else "N/A"
+pretest_cov_str = f"{model_pretest_cov:.1%}"
+day_cov_str = (
+    f"{day_cov_pct:.1%} ({day_cov_hits}/{day_cov_total} hrs)"
+    if day_cov_pct is not None
+    else "Future / Unavailable"
+)
 
 with st.sidebar:
     with st.container(border=True):
@@ -273,11 +318,14 @@ with st.sidebar:
                     unsafe_allow_html=True,
                 )
         day_mae_label = (
-            f"{day_mae_val:.1f} bikes/hr ({len(pkg.actual_hourly)}/24 hrs)"
-            if day_mae_val is not None
+            f"{day_mae_val:.1f} MAE | {day_rmse_val:.1f} RMSE ({day_cov_total}/24 hrs)"
+            if day_mae_val is not None and day_rmse_val is not None
             else "Future / Unavailable"
         )
-        st.caption(f"**Selected Day MAE:** {day_mae_label}")
+        st.caption(f"**Selected Day Error:** {day_mae_label}")
+        st.caption(
+            f"**Selected Day Coverage:** {day_cov_str} | **28d Model Cov:** {holdout_cov_str}"
+        )
 
     st.markdown("---")
     st.caption(
@@ -299,29 +347,24 @@ is_lower_conf = (
     or selected_date == "2012-12-26"
 )
 
-oos_cov = (
-    eval_summary.get("pretest_calibration", {}).get("out_of_sample_test_coverage_80")
-    if eval_summary
-    else None
-)
-holdout_cov_str = f"{float(oos_cov):.1%}" if oos_cov is not None else "86.4%"
-pretest_cov_str = f"{rel.calibration_empirical_coverage_80:.1%}"
-
 if is_lower_conf:
     regime_badge = "⚠️ Lower Forecast Reliability — Unusual Day"
+    unusual_msg = _build_consolidated_unusual_message(
+        selected_date=selected_date,
+        rel_message=rel.operator_message,
+        actual_total=actual_total,
+        pred_total=exp.predicted_daily_total,
+        day_mae=day_mae_val,
+    )
     st.warning(
-        _build_consolidated_unusual_message(
-            selected_date=selected_date,
-            rel_message=rel.operator_message,
-            actual_total=actual_total,
-            pred_total=exp.predicted_daily_total,
-            day_mae=day_mae_val,
-        )
+        f"{unusual_msg} Active Model 80% Coverage: {pretest_cov_str} Pre-Test / "
+        f"{holdout_cov_str} Holdout | Selected Day Coverage: {day_cov_str}."
     )
 else:
     regime_badge = (
         f"🟢 Standard Forecast Reliability — "
-        f"Calibrated 80% Prediction Interval ({pretest_cov_str} Pre-Test / {holdout_cov_str} Holdout Coverage)"
+        f"Model 80% Interval ({pretest_cov_str} Pre-Test / {holdout_cov_str} Holdout) | "
+        f"Selected Day Coverage: {day_cov_str}"
     )
     st.success(f"{regime_badge}. {rel.operator_message}")
 
@@ -371,14 +414,37 @@ with tab_planner:
 
     r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
     r2_c1.metric("Expected #1 Peak Hour", top_peak_label, delta=top_peak_val)
-    r2_c2.metric("28-Day Test MAE (Model)", f"{model_mae_str} / hr")
-    r2_c3.metric("28-Day Test RMSE (Model)", f"{model_rmse_str} / hr")
-    r2_c4.metric(
-        "80% Prediction Interval Coverage",
-        f"{holdout_cov_str} Holdout",
-        delta=f"{pretest_cov_str} Pre-Test Calibrated",
+    r2_c2.metric(
+        "28-Day Test MAE (Model)",
+        f"{model_mae_str} / hr",
+        delta=(
+            f"Day MAE: {day_mae_val:.1f} / hr" if day_mae_val is not None else "Future / No Actuals"
+        ),
         delta_color="off",
-        help="Empirical coverage of pre-test calibrated 80% intervals across the 28-day holdout.",
+    )
+    r2_c3.metric(
+        "28-Day Test RMSE (Model)",
+        f"{model_rmse_str} / hr",
+        delta=(
+            f"Day RMSE: {day_rmse_val:.1f} / hr"
+            if day_rmse_val is not None
+            else "Future / No Actuals"
+        ),
+        delta_color="off",
+    )
+    r2_c4.metric(
+        "80% Holdout / Day Coverage",
+        f"{holdout_cov_str} Holdout",
+        delta=(
+            f"Day: {day_cov_pct:.1%} ({day_cov_hits}/{day_cov_total})"
+            if day_cov_pct is not None
+            else f"Cal {pretest_cov_str} | No actuals"
+        ),
+        delta_color="off",
+        help=(
+            f"Selected day observed coverage: {day_cov_str} inside [q10, q90]. "
+            f"Active model 28-day holdout coverage: {holdout_cov_str} (pre-test calibration: {pretest_cov_str})."
+        ),
     )
 
     st.plotly_chart(build_24h_forecast_chart(pkg), width="stretch")
@@ -687,10 +753,28 @@ with tab_lab:
                     "selected_for_app": st.column_config.CheckboxColumn("Selected"),
                 },
             )
+            seg_eval = eval_summary.get("segmented_evaluation", {}) if eval_summary else {}
+            hgb_seg = seg_eval.get("hist_gradient_boosting", {})
+            naive_seg = seg_eval.get("seasonal_naive_weekly", {})
+            hgb_mae_v = float(hgb_seg.get("overall", {}).get("mae", best_mae_val or 0.0))
+            naive_mae_v = float(naive_seg.get("overall", {}).get("mae", naive_mae_val or 0.0))
+            xmas_hgb = float(hgb_seg.get("holiday", {}).get("mae", 0.0))
+            xmas_naive = float(naive_seg.get("holiday", {}).get("mae", 0.0))
+            mae_cut_pct = (1.0 - hgb_mae_v / naive_mae_v) * 100.0 if naive_mae_v > 0 else 0.0
+            hol_cut_pct = (1.0 - xmas_hgb / xmas_naive) * 100.0 if xmas_naive > 0 else 0.0
+            hgb_wall_v = float(
+                disp_df.loc[
+                    disp_df["model_name"] == "hist_gradient_boosting",
+                    "total_evaluation_runtime_sec",
+                ].iloc[0]
+            )
+            pipe_wall_v = float(
+                eval_summary.get("total_pipeline_wall_runtime_sec", 0.0) if eval_summary else 0.0
+            )
             st.markdown(
-                "- **Selection Rationale (`HistGradientBoosting TUNE-C4`):** Cuts holdout MAE by **34.6%** vs. "
-                "Seasonal Naive (`41.11` vs. `62.88`) and cuts Christmas Day holiday MAE by **82.1%** (`35.34` vs. `197.35`), "
-                "completing 28 daily refits in `94.81s` (`199.46s` combined across all 3 models < `600s` CPU ceiling) with zero live weather coupling and millisecond TreeSHAP explanations."
+                f"- **Selection Rationale (`HistGradientBoosting TUNE-R5`):** Cuts holdout MAE by **{mae_cut_pct:.1f}%** vs. "
+                f"Seasonal Naive (`{hgb_mae_v:.2f}` vs. `{naive_mae_v:.2f}`) and cuts Christmas Day holiday MAE by **{hol_cut_pct:.1f}%** (`{xmas_hgb:.2f}` vs. `{xmas_naive:.2f}`), "
+                f"completing 28 daily refits in `{hgb_wall_v:.2f}s` (`{pipe_wall_v:.2f}s` full pipeline < `600s` CPU ceiling) with zero live weather coupling and exact TreeSHAP explanations."
             )
             st.plotly_chart(build_model_comparison_bar(comp_df), width="stretch")
 
@@ -713,8 +797,9 @@ with tab_lab:
                     },
                 )
             st.caption(
-                "Locked winners: (1) `365d` rolling window over Expanding/180d/90d/28d; (2) `[24, 168, 336]` + rolling lags "
-                "over noisy `48h/72h` lags; (3) `max_leaf_nodes=31, lr=0.1, l2=0.5`. Negative Phase 3 ablations (weather lags `EXP-33-HISTWX`, Huber loss, target-log transform) did not improve combined stability/runtime."
+                "Locked winners (`TUNE-R5`): (1) `365d` rolling window over Expanding/180d/90d/28d; (2) `[24, 168, 336]` + rolling lags "
+                "over noisy `48h/72h` lags; (3) `max_leaf_nodes=45, lr=0.07, max_iter=160, min_samples_leaf=15, l2=1.0, max_bins=128`; "
+                "(4) `150d` causal exponential recency weighting (`53.84` vs. `56.14` pre-test val MAE). Negative Phase 3 ablations (weather lags `EXP-33-HISTWX`, Huber loss, target-log) were rejected."
             )
 
     with c_wx:
@@ -744,7 +829,12 @@ with tab_lab:
                         ),
                     },
                 )
-            st.caption(
-                "Only **Regime A** (`41.11 MAE`, zero-sensor lock) and **Regime B1** (`42.50 MAE`, strictly causal pre-origin weather persistence) obey `<= (D - 1) 23:00`. "
-                "**Regime B2** (`35.87 MAE` synthetic perturbed-truth proxy) and **Regime C** (`33.90 MAE` oracle bound) are strictly non-operational sensitivity bounds."
-            )
+                w_map = {
+                    str(r["regime_id"]): float(r["test_mae"]) for _, r in weather_df.iterrows()
+                }
+                st.caption(
+                    f"Only **Regime A** (`{w_map.get('Regime A', 0.0):.2f} MAE`, zero-sensor lock) and "
+                    f"**Regime B1** (`{w_map.get('Regime B1', 0.0):.2f} MAE`, strictly causal pre-origin weather persistence) obey `<= (D - 1) 23:00`. "
+                    f"**Regime B2** (`{w_map.get('Regime B2', 0.0):.2f} MAE` synthetic perturbed-truth proxy) and "
+                    f"**Regime C** (`{w_map.get('Regime C', 0.0):.2f} MAE` oracle bound) are strictly non-operational sensitivity bounds."
+                )

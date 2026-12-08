@@ -295,16 +295,29 @@ def build_training_dataset(
         grp = date_groups[date_str]
         n_day = len(grp)
 
-        # Compute medians & trailing windows strictly from observations <= origin
-        overall_arr = np.asarray(all_hist_vals, dtype=float)
-        overall_median = float(np.median(overall_arr))
-        overall_mean = float(np.mean(overall_arr))
-        hour_medians = {
-            h: float(np.median(vals)) if vals else overall_median
-            for h, vals in enumerate(hour_lists)
-        }
+        # Compute medians lazily only if a gap fallback is encountered
+        overall_median: float | None = None
+        hour_medians: dict[int, float] | None = None
+
+        def _ensure_fallback(
+            hour: int,
+            *,
+            hist_vals: list[float] = all_hist_vals,
+            hr_lists: list[list[float]] = hour_lists,
+        ) -> float:
+            nonlocal overall_median, hour_medians
+            if hour_medians is None:
+                overall_arr = np.asarray(hist_vals, dtype=float)
+                overall_median = float(np.median(overall_arr))
+                hour_medians = {
+                    h: float(np.median(vals)) if vals else overall_median
+                    for h, vals in enumerate(hr_lists)
+                }
+            assert overall_median is not None
+            return float(hour_medians.get(hour, overall_median))
 
         if cfg.include_rolling_stats:
+            overall_mean = float(sum(all_hist_vals) / len(all_hist_vals)) if all_hist_vals else 0.0
             s_24 = max(0, origin_idx - 23)
             s_7d = max(0, origin_idx - 167)
             s_28d = max(0, origin_idx - 671)
@@ -339,7 +352,7 @@ def build_training_dataset(
                     r336 = t_idx - 336
                     val = grid[r336] if 0 <= r336 <= origin_idx else np.nan
                 if np.isnan(val):
-                    val = hour_medians.get(ts.hour, overall_median)
+                    val = _ensure_fallback(ts.hour)
                 feat_arrays[f"lag_{lag}h"][pos] = float(val)
 
             if cfg.include_rolling_stats:
@@ -349,8 +362,9 @@ def build_training_dataset(
                     if 0 <= w_idx <= origin_idx and not np.isnan(grid[w_idx]):
                         week_vals.append(grid[w_idx])
                 arr = np.asarray(week_vals, dtype=float)
-                hr_fallback = hour_medians.get(ts.hour, overall_median)
-                feat_arrays["same_hour_rolling_mean_4w"][pos] = _safe_mean(arr, hr_fallback)
+                feat_arrays["same_hour_rolling_mean_4w"][pos] = (
+                    float(arr.mean()) if arr.size > 0 else _ensure_fallback(ts.hour)
+                )
                 feat_arrays["same_hour_rolling_std_4w"][pos] = _safe_std(arr, fallback=0.0)
 
         meta_origins.extend([origin] * n_day)

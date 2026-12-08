@@ -108,8 +108,8 @@ def test_health_and_models_catalog(api_client: TestClient) -> None:
         "seasonal_naive_weekly",
         "classical_mstl_arima",
     }
-    assert keys["hist_gradient_boosting"]["holdout_mae"] == pytest.approx(41.1099)
-    assert keys["hist_gradient_boosting"]["holdout_rmse"] == pytest.approx(68.2840)
+    assert keys["hist_gradient_boosting"]["holdout_mae"] == pytest.approx(39.9218)
+    assert keys["hist_gradient_boosting"]["holdout_rmse"] == pytest.approx(65.4056)
 
 
 def test_forecast_lifecycle_idempotency_and_holdout_parity(api_client: TestClient) -> None:
@@ -398,15 +398,27 @@ def test_ex02_perturbations_across_all_models_and_leakage_guards(api_client: Tes
         ("Agrees", "Disagrees", "Inconclusive")
     )
 
-    # 1b. Honest FAIL preservation when trailing 7-day scaling triggers negative tree split
+    # 1b. Trailing 7-day scaling passes on 2012-12-04 under TUNE-R5 and preserves FAIL honestly on 2012-12-14
     p_gbr_7d = api_client.post(
         f"/forecasts/{run_ids['hist_gradient_boosting']}/perturbations",
         json={"factor": "recent_7d_mean", "shift_pct": 25.0},
     )
     assert p_gbr_7d.status_code == 200
     if _DATA_AVAILABLE:
-        assert p_gbr_7d.json()["live_probe"]["status"] == "FAIL"
-        assert "Disagrees" in p_gbr_7d.json()["live_probe"]["agreement_with_explanation"]
+        assert p_gbr_7d.json()["live_probe"]["status"] == "PASS"
+        assert "Agrees" in p_gbr_7d.json()["live_probe"]["agreement_with_explanation"]
+        r_14 = api_client.post(
+            "/forecasts",
+            json={"target_date": "2012-12-14", "model_key": "hist_gradient_boosting"},
+        )
+        assert r_14.status_code in (200, 201)
+        p_14_fail = api_client.post(
+            f"/forecasts/{r_14.json()['forecast_id']}/perturbations",
+            json={"factor": "recent_7d_mean", "shift_pct": 25.0},
+        )
+        assert p_14_fail.status_code == 200
+        assert p_14_fail.json()["live_probe"]["status"] == "FAIL"
+        assert "Disagrees" in p_14_fail.json()["live_probe"]["agreement_with_explanation"]
     else:
         assert p_gbr_7d.json()["live_probe"]["status"] in {"PASS", "FAIL", "INCONCLUSIVE"}
 

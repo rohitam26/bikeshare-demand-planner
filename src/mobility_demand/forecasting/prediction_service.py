@@ -62,6 +62,7 @@ def build_tuned_histgbr_from_summary(
         include_cyclic_calendar=bool(f_raw.get("include_cyclic_calendar", True)),
     )
     m_params: dict[str, Any] = data.get("selected_model_params", {})
+    raw_hl = m_params.get("recency_half_life_days")
     return HistGBRForecaster(
         feature_config=f_cfg,
         history_days=data.get("selected_history_days", 365),
@@ -71,6 +72,8 @@ def build_tuned_histgbr_from_summary(
         max_depth=m_params.get("max_depth"),
         min_samples_leaf=int(m_params.get("min_samples_leaf", 20)),
         l2_regularization=float(m_params.get("l2_regularization", 0.1)),
+        max_bins=int(m_params.get("max_bins", 255)),
+        recency_half_life_days=float(raw_hl) if raw_hl is not None else None,
         random_seed=random_seed,
     )
 

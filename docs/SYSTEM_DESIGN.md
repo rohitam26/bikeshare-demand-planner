@@ -173,17 +173,17 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     PreTest["Pre-Test History<br/>(2011-01-01 .. 2012-12-03)"] --> Screen["Classical 7d Screening<br/>SARIMA vs HARIMAX vs MSTL+ARIMA"]
-    PreTest --> Tune["scripts/run_tuning.py<br/>14 runs on 2012-11-06..12-03 -> Select TUNE-C4"]
-    PreTest --> AdvAbl["Phase 3 Diagnostics & Ablations<br/>(Fold 1 & Fold 2 -> Retain TUNE-C4)"]
-    PreTest --> Calib["Fit ResidualCalibrator on Pre-Test Residuals<br/>(78.51% in-calibration coverage)"]
+    PreTest --> Tune["scripts/run_tuning.py<br/>19 runs on 2012-11-06..12-03 -> Select TUNE-R5"]
+    PreTest --> AdvAbl["Phase 3 Diagnostics & Ablations<br/>(Fold 1 & Fold 2 -> +150d Recency Weighting TUNE-R5)"]
+    PreTest --> Calib["Fit Per-Model ResidualCalibrator on Pre-Test Residuals<br/>(HistGBR 78.51% | Naive 78.66% | MSTL 78.66%)"]
 
     Holdout["Untouched 28-Day Holdout<br/>(2012-12-04 .. 2012-12-31, 670 obs / 672 slots)"] --> EvalLoop["scripts/run_evaluation.py<br/>Daily Rolling Refit (refit_every_n_days=1)"]
     Tune --> EvalLoop
-    EvalLoop --> M1["SeasonalNaiveBaseline (t - 168h)<br/>MAE 62.8776 | RMSE 110.1835 | 2.00s"]
-    EvalLoop --> M2["HistGBRForecaster (TUNE-C4)<br/>MAE 41.1099 | RMSE 68.2840 | 94.81s [SELECTED]"]
-    EvalLoop --> M3["ClassicalMSTLArimaForecaster<br/>MAE 67.3867 | RMSE 101.3570 | 65.65s"]
+    EvalLoop --> M1["SeasonalNaiveBaseline (t - 168h)<br/>MAE 62.8776 | RMSE 110.1835 | 1.54s"]
+    EvalLoop --> M2["HistGBRForecaster (TUNE-R5)<br/>MAE 39.9218 | RMSE 65.4056 | 93.91s [SELECTED]"]
+    EvalLoop --> M3["ClassicalMSTLArimaForecaster<br/>MAE 67.3867 | RMSE 101.3570 | 48.82s"]
 
-    Calib --> CovCheck["evaluate_interval_coverage()<br/>86.42% Out-of-Sample 80% Coverage"]
+    Calib --> CovCheck["evaluate_interval_coverage()<br/>HistGBR 89.85% | Naive 84.93% | MSTL 77.31% Holdout"]
     M2 --> CovCheck
 ```
 
@@ -215,8 +215,8 @@ flowchart LR
 **Distinction of Concerns:**
 - **Prediction (`predict_day`):** Conditional hourly point estimate for $h \in [0, 23]$.
 - **Feature Attribution (`TreeSHAP` / Lookup / Decomposition):** Explains how internal inputs shifted predictions relative to baseline—**statistical attribution, not causal proof**.
-- **Counterfactual Sensitivity (`validate_histgbr_perturbations`):** Tests directional model responsiveness under history-consistent feature rebuilds (`14 PASS, 8 FAIL, 1 INCONCLUSIVE, 4 INVALID_TEST` across `27` checks).
-- **Empirical Uncertainty (`ResidualCalibrator`):** Expresses historical residual dispersion (`86.42%` empirical holdout coverage), not distribution-free guarantees.
+- **Counterfactual Sensitivity (`validate_histgbr_perturbations`):** Tests directional model responsiveness under history-consistent feature rebuilds (`16 PASS, 5 FAIL, 2 INCONCLUSIVE, 4 INVALID_TEST` across `27` representative checks; `86.7%` concept-group directional sign match across all `28` days).
+- **Empirical Uncertainty (`ResidualCalibrator`):** Expresses historical residual dispersion per model family (`HistGBR 89.85%`, `SeasonalNaive 84.93%`, `MSTL+ARIMA 77.31%` empirical holdout coverage), not distribution-free guarantees.
 
 ---
 

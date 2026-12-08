@@ -280,6 +280,107 @@ def main() -> None:
             best_c_params = c_params
             best_exp_id = exp_id
 
+    # ------------------------------------------------------------------
+    # Dimension 4: Causal recency sample weighting & regularization refinement
+    # ------------------------------------------------------------------
+    recency_candidates: list[tuple[str, dict[str, Any], str]] = [
+        (
+            "TUNE-R1",
+            {
+                **best_c_params,
+                "max_bins": 255,
+                "recency_half_life_days": None,
+            },
+            "Unweighted baseline from Dimension 3 tree complexity selection.",
+        ),
+        (
+            "TUNE-R2",
+            {
+                **best_c_params,
+                "max_bins": 255,
+                "recency_half_life_days": 120.0,
+            },
+            "Causal exponential recency weighting (120d half-life) reduces spring/summer bias drift.",
+        ),
+        (
+            "TUNE-R3",
+            {
+                "max_leaf_nodes": 45,
+                "learning_rate": 0.09,
+                "max_iter": 130,
+                "min_samples_leaf": 15,
+                "l2_regularization": 1.0,
+                "max_bins": 128,
+                "recency_half_life_days": 120.0,
+            },
+            "120d causal recency + finer peak leaves (45) and 128 bins for sharp commute spikes.",
+        ),
+        (
+            "TUNE-R4",
+            {
+                "max_leaf_nodes": 45,
+                "learning_rate": 0.07,
+                "max_iter": 160,
+                "min_samples_leaf": 15,
+                "l2_regularization": 1.0,
+                "max_bins": 128,
+                "recency_half_life_days": 120.0,
+            },
+            "120d causal recency with smoother 0.07 shrinkage over 160 iterations (<70s 28d CPU).",
+        ),
+        (
+            "TUNE-R5",
+            {
+                "max_leaf_nodes": 45,
+                "learning_rate": 0.07,
+                "max_iter": 160,
+                "min_samples_leaf": 15,
+                "l2_regularization": 1.0,
+                "max_bins": 128,
+                "recency_half_life_days": 150.0,
+            },
+            "Slower 150d causal decay sensitivity check.",
+        ),
+    ]
+    best_r_params: dict[str, Any] = recency_candidates[0][1]
+    best_r_mae = best_c_mae
+    best_r_exp_id = best_exp_id
+
+    for exp_id, r_params, hyp in recency_candidates:
+        res = run_rolling_day_ahead_evaluation(
+            pre_test,
+            val_dates,
+            lambda rp=r_params, fc=best_f_cfg, hd=best_history: HistGBRForecaster(
+                history_days=hd,
+                feature_config=fc,
+                random_seed=DEFAULT_CONFIG.random_seed,
+                **rp,
+            ),
+            experiment_id=exp_id,
+            refit_each_day=True,
+            refit_every_n_days=7,
+        )
+        rec = _record_run(
+            exp_id=exp_id,
+            dimension="recency_and_regularization",
+            hypothesis=hyp,
+            train_range=train_range,
+            val_range=val_range,
+            res=res,
+        )
+        records.append(rec)
+        logger.info(
+            "%s -> MAE=%.3f, RMSE=%.3f, time=%.2fs",
+            exp_id,
+            res.mae,
+            res.rmse,
+            res.total_wall_runtime_sec,
+        )
+        if res.mae < best_r_mae:
+            best_r_mae = res.mae
+            best_r_params = r_params
+            best_r_exp_id = exp_id
+
     out_dir = DEFAULT_CONFIG.experiments_results_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     tuning_df = pd.DataFrame(records)
@@ -288,15 +389,15 @@ def main() -> None:
     summary = {
         "validation_range": val_range,
         "final_test_range_untouched": f"{outer_split.test_dates[0]} to {outer_split.test_dates[-1]}",
-        "selected_experiment_id": best_exp_id,
+        "selected_experiment_id": best_r_exp_id,
         "selected_history_days": best_history,
         "selected_feature_config": {
             "lags": list(best_f_cfg.lags),
             "include_rolling_stats": best_f_cfg.include_rolling_stats,
             "include_cyclic_calendar": best_f_cfg.include_cyclic_calendar,
         },
-        "selected_model_params": best_c_params,
-        "best_validation_mae": best_c_mae,
+        "selected_model_params": best_r_params,
+        "best_validation_mae": best_r_mae,
         "total_runs": len(records),
     }
     (out_dir / "tuning_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

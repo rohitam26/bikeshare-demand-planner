@@ -353,10 +353,15 @@ if not live_df.empty:
 st.markdown("---")
 st.subheader("3. Empirical Uncertainty & Forecast-Time Governance")
 cal_info = eval_summary.get("pretest_calibration", {}) if eval_summary else {}
+model_cal = (
+    eval_summary.get("per_model_calibration", {}).get(inspect_model, {}) if eval_summary else {}
+)
 m1, m2, m3 = st.columns(3)
-in_cov = cal_info.get("empirical_coverage_80")
-oos_cov = cal_info.get("out_of_sample_test_coverage_80")
-width_val = cal_info.get("out_of_sample_mean_interval_width")
+in_cov = model_cal.get("pretest_coverage_80", cal_info.get("empirical_coverage_80"))
+oos_cov = model_cal.get("holdout_coverage_80", cal_info.get("out_of_sample_test_coverage_80"))
+width_val = model_cal.get(
+    "holdout_mean_interval_width", cal_info.get("out_of_sample_mean_interval_width")
+)
 m1.metric("Pre-Test 80% Calibration", f"{in_cov:.1%}" if in_cov else "N/A")
 m2.metric("Holdout 28d 80% Coverage", f"{oos_cov:.1%}" if oos_cov else "N/A")
 m3.metric("Mean 80% Interval Width", f"{width_val:.1f} / hr" if width_val else "N/A")

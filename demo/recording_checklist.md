@@ -20,7 +20,7 @@ Verify these steps before recording [`demo/demo_script.md`](demo_script.md):
   2. `0:35–1:25`: Normal workday (`2012-12-04`) + chart, 80% interval, Top-3 peaks & plain-language explanations
   3. `1:25–2:00`: Switch model -> `Seasonal Naive Baseline` (updated forecast, MAE/RMSE, and lookup explanation)
   4. `2:00–2:35`: Switch back to `HistGBR` -> Holiday `2012-12-25` (`High Uncertainty` alert)
-  5. `2:35–3:25`: `Model Laboratory` comparison/tuning (`14` runs, `TUNE-C4`) + `Operator Planning` shortage stress test
+  5. `2:35–3:25`: `Model Laboratory` comparison/tuning (`19` runs, `TUNE-R5`) + `Operator Planning` shortage stress test
   6. `3:25–4:00`: `Explanation & Trust` live FastAPI counterfactual (`lag_168h +25%` agreement verdict)
   7. `4:00–4:25`: Read verbatim leakage prevention statement
 - [ ] **After Recording:** Paste the verified recording URL into [`demo/video_link.md`](video_link.md) and [`README.md`](../README.md).

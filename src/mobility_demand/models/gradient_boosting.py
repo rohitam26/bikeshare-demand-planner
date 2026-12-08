@@ -33,6 +33,8 @@ class HistGBRForecaster(BaseForecaster):
         max_depth: int | None = None,
         min_samples_leaf: int = 20,
         l2_regularization: float = 0.1,
+        max_bins: int = 255,
+        recency_half_life_days: float | None = None,
         random_seed: int = 42,
     ) -> None:
         self.feature_config = feature_config or FeatureConfig()
@@ -44,6 +46,8 @@ class HistGBRForecaster(BaseForecaster):
         self.max_depth = max_depth
         self.min_samples_leaf = min_samples_leaf
         self.l2_regularization = l2_regularization
+        self.max_bins = max_bins
+        self.recency_half_life_days = recency_half_life_days
         self.random_seed = random_seed
 
         self.estimator: HistGradientBoostingRegressor | None = None
@@ -83,6 +87,7 @@ class HistGBRForecaster(BaseForecaster):
             min_history_days=self.min_history_days,
         )
 
+        meta_fit = meta
         if self.history_days is not None:
             target_start = (origin.normalize() - pd.Timedelta(days=self.history_days - 1)).strftime(
                 "%Y-%m-%d"
@@ -91,6 +96,18 @@ class HistGBRForecaster(BaseForecaster):
             if mask.sum() > 0:
                 X = X.loc[mask].reset_index(drop=True)
                 y = y.loc[mask].reset_index(drop=True)
+                meta_fit = meta.loc[mask].reset_index(drop=True)
+
+        sample_weight: np.ndarray | None = None
+        if self.recency_half_life_days is not None and float(self.recency_half_life_days) > 0:
+            # Causal exponential decay computed strictly from pre-origin training timestamps <= origin
+            days_ago = np.maximum(
+                0.0,
+                (origin.normalize() - pd.to_datetime(meta_fit["date"])).dt.days.to_numpy(
+                    dtype=float
+                ),
+            )
+            sample_weight = np.exp(-np.log(2.0) * days_ago / float(self.recency_half_life_days))
 
         model = HistGradientBoostingRegressor(
             loss="squared_error",
@@ -100,9 +117,10 @@ class HistGBRForecaster(BaseForecaster):
             max_depth=self.max_depth,
             min_samples_leaf=self.min_samples_leaf,
             l2_regularization=self.l2_regularization,
+            max_bins=self.max_bins,
             random_state=self.random_seed,
         )
-        model.fit(X, y)
+        model.fit(X, y, sample_weight=sample_weight)
 
         self.estimator = model
         self.training_rows = int(len(X))
@@ -167,5 +185,7 @@ class HistGBRForecaster(BaseForecaster):
             "max_depth": self.max_depth,
             "min_samples_leaf": self.min_samples_leaf,
             "l2_regularization": self.l2_regularization,
+            "max_bins": self.max_bins,
+            "recency_half_life_days": self.recency_half_life_days,
             "random_seed": self.random_seed,
         }

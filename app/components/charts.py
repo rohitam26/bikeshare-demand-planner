@@ -11,7 +11,7 @@ from components.theme import CHART_LAYOUT_DEFAULTS, DESIGN_TOKENS
 from mobility_demand.forecasting.prediction_service import DayForecastPackage
 
 DISPLAY_MODEL_NAMES: dict[str, str] = {
-    "hist_gradient_boosting": "HistGBR (TUNE-C4)",
+    "hist_gradient_boosting": "HistGBR (TUNE-R5)",
     "seasonal_naive_weekly": "Seasonal Naive (t-168h)",
     "classical_mstl_arima": "MSTL + ARIMA",
 }

@@ -155,19 +155,37 @@ st.info(
 col_a, col_b = st.columns(2)
 with col_a:
     with st.container(border=True):
-        st.markdown("**Why `hist_gradient_boosting` (`TUNE-C4`) Was Selected**")
+        st.markdown("**Why `hist_gradient_boosting` (`TUNE-R5`) Was Selected**")
+        hgb_seg = (
+            eval_summary.get("segmented_evaluation", {}).get("hist_gradient_boosting", {})
+            if eval_summary
+            else {}
+        )
+        naive_seg = (
+            eval_summary.get("segmented_evaluation", {}).get("seasonal_naive_weekly", {})
+            if eval_summary
+            else {}
+        )
+        hol_hgb = float(hgb_seg.get("holiday", {}).get("mae", 22.86))
+        hol_naive = float(naive_seg.get("holiday", {}).get("mae", 197.35))
+        hol_cut = (1.0 - hol_hgb / hol_naive) * 100.0 if hol_naive > 0 else 0.0
+        b1_mae = (
+            float(weather_df.loc[weather_df["regime_id"] == "Regime B1", "test_mae"].iloc[0])
+            if not weather_df.empty and (weather_df["regime_id"] == "Regime B1").any()
+            else 0.0
+        )
         st.markdown(
-            f"- Lowest holdout error across every operational slice (**MAE {sel_mae:.2f} / RMSE {sel_rmse:.2f}**, zero-sensor lock; causal `B1` pre-origin weather trails at `42.50 MAE`).\n"
-            "- **82.1% holiday MAE reduction** on Christmas Day (`35.34` vs. `197.35` baseline) using known-ahead calendar flags.\n"
-            f"- Fast 28-day CPU runtime (`{sel_wall:.2f}s` daily refits; `{pipeline_wall:.2f}s` combined across all 3 families < `600s` budget) and exact millisecond `TreeSHAP` explanations."
+            f"- Lowest holdout error across every operational slice (**MAE {sel_mae:.2f} / RMSE {sel_rmse:.2f}**, zero-sensor lock; causal `B1` pre-origin weather trails at `{b1_mae:.2f} MAE`).\n"
+            f"- **{hol_cut:.1f}% holiday MAE reduction** on Christmas Day (`{hol_hgb:.2f}` vs. `{hol_naive:.2f}` baseline) using known-ahead calendar flags.\n"
+            f"- Fast 28-day CPU runtime (`{sel_wall:.2f}s` daily refits; `{pipeline_wall:.2f}s` full pipeline < `600s` budget) and exact millisecond `TreeSHAP` explanations."
         )
 with col_b:
     with st.container(border=True):
-        st.markdown("**Three Tuned Settings Locked Strictly on Pre-Test Validation**")
+        st.markdown("**Four Tuned Dimensions Locked Strictly on Pre-Test Validation**")
         st.markdown(
             "- **1. History Window Length:** `365-day rolling (winner)` vs. Expanding, `180d`, `90d`, `28d` — avoids 2011 startup growth drift.\n"
             "- **2. Lag & Rolling Structure:** `[24, 168, 336] + pre-origin rolling stats (winner)` vs. `[24, 168]` and `[24, 48, 72, 168]`.\n"
-            "- **3. Tree Complexity & Regularization:** `max_leaf_nodes=31`, `learning_rate=0.1`, `max_iter=150`, `min_samples_leaf=20`, `l2_regularization=0.5` (`TUNE-C4` winner over `MSTL+ARIMA` `67.39 MAE`)."
+            "- **3. Tree & Causal Recency (`TUNE-R5`):** `max_leaf_nodes=45`, `learning_rate=0.07`, `max_iter=160`, `min_samples_leaf=15`, `l2_regularization=1.0`, `max_bins=128`, `recency_half_life_days=150.0` (val MAE `53.84` vs. `56.14` unweighted `TUNE-C4`)."
         )
 
 with st.container(border=True):

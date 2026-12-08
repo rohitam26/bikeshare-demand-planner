@@ -1,15 +1,41 @@
 {
   "test_date_range": "2012-12-04 to 2012-12-31",
   "test_days": 28,
-  "total_pipeline_wall_runtime_sec": 199.458,
+  "total_pipeline_wall_runtime_sec": 234.972,
   "under_10_min_cpu_budget": true,
   "pretest_calibration": {
     "validation_range": "2012-11-06 to 2012-12-03",
     "calibration_rows": 670,
     "empirical_coverage_80": 0.7851,
-    "global_mae": 56.1364,
-    "out_of_sample_test_coverage_80": 0.8642,
-    "out_of_sample_mean_interval_width": 159.36
+    "global_mae": 53.8439,
+    "out_of_sample_test_coverage_80": 0.8985,
+    "out_of_sample_mean_interval_width": 160.19
+  },
+  "per_model_calibration": {
+    "seasonal_naive_weekly": {
+      "calibration_rows": 670,
+      "pretest_coverage_80": 0.7866,
+      "global_mae": 80.5254,
+      "holdout_coverage_80": 0.8493,
+      "holdout_mean_interval_width": 236.77,
+      "n_observed": 670
+    },
+    "hist_gradient_boosting": {
+      "calibration_rows": 670,
+      "pretest_coverage_80": 0.7851,
+      "global_mae": 53.8439,
+      "holdout_coverage_80": 0.8985,
+      "holdout_mean_interval_width": 160.19,
+      "n_observed": 670
+    },
+    "classical_mstl_arima": {
+      "calibration_rows": 670,
+      "pretest_coverage_80": 0.7866,
+      "global_mae": 80.5484,
+      "holdout_coverage_80": 0.7731,
+      "holdout_mean_interval_width": 191.13,
+      "n_observed": 670
+    }
   },
   "model_comparison": [
     {
@@ -20,9 +46,9 @@
       "bias": 35.4567,
       "n_observed": 670,
       "n_predicted": 672,
-      "training_runtime_sec": 0.0182,
-      "inference_runtime_sec": 1.5788,
-      "total_evaluation_runtime_sec": 2.0031,
+      "training_runtime_sec": 0.0138,
+      "inference_runtime_sec": 1.1935,
+      "total_evaluation_runtime_sec": 1.5401,
       "refit_every_n_days": 1,
       "configuration": "{\"model_name\": \"seasonal_naive_weekly\", \"model_type\": \"Baseline\", \"seasonal_lag_hours\": 168}",
       "trade_offs": "Copies exact demand from t-168h; zero training, fails on holidays/shifts.",
@@ -31,16 +57,16 @@
     {
       "model_name": "hist_gradient_boosting",
       "model_type": "Feature-Based ML",
-      "mae": 41.1099,
-      "rmse": 68.284,
-      "bias": 10.7883,
+      "mae": 39.9218,
+      "rmse": 65.4056,
+      "bias": 7.0801,
       "n_observed": 670,
       "n_predicted": 672,
-      "training_runtime_sec": 91.9352,
-      "inference_runtime_sec": 2.5071,
-      "total_evaluation_runtime_sec": 94.8131,
+      "training_runtime_sec": 91.4067,
+      "inference_runtime_sec": 2.1942,
+      "total_evaluation_runtime_sec": 93.912,
       "refit_every_n_days": 1,
-      "configuration": "{\"history_days\": 365, \"include_cyclic_calendar\": true, \"include_rolling_stats\": true, \"l2_regularization\": 0.5, \"lags\": [24, 168, 336], \"learning_rate\": 0.1, \"max_depth\": null, \"max_iter\": 150, \"max_leaf_nodes\": 31, \"min_samples_leaf\": 20, \"model_name\": \"hist_gradient_boosting\", \"model_type\": \"Feature-Based ML\", \"random_seed\": 42}",
+      "configuration": "{\"history_days\": 365, \"include_cyclic_calendar\": true, \"include_rolling_stats\": true, \"l2_regularization\": 1.0, \"lags\": [24, 168, 336], \"learning_rate\": 0.07, \"max_bins\": 128, \"max_depth\": null, \"max_iter\": 160, \"max_leaf_nodes\": 45, \"min_samples_leaf\": 15, \"model_name\": \"hist_gradient_boosting\", \"model_type\": \"Feature-Based ML\", \"random_seed\": 42, \"recency_half_life_days\": 150.0}",
       "trade_offs": "Tuned calendar + lag + rolling ML model; captures holiday/trend effects + TreeSHAP.",
       "selected_for_app": true
     },
@@ -52,9 +78,9 @@
       "bias": 40.0174,
       "n_observed": 670,
       "n_predicted": 672,
-      "training_runtime_sec": 65.0399,
-      "inference_runtime_sec": 0.2543,
-      "total_evaluation_runtime_sec": 65.6538,
+      "training_runtime_sec": 48.4055,
+      "inference_runtime_sec": 0.1761,
+      "total_evaluation_runtime_sec": 48.8239,
       "refit_every_n_days": 1,
       "configuration": "{\"arima_order\": [2, 0, 1], \"history_days\": 56, \"model_name\": \"classical_mstl_arima\", \"model_type\": \"Classical Time-Series\", \"seasonal_periods\": [24, 168]}",
       "trade_offs": "MSTL(24,168) + ARIMA(2,0,1); captures dual seasonality without explicit holidays.",
@@ -286,166 +312,166 @@
     },
     "hist_gradient_boosting": {
       "overall": {
-        "mae": 41.1099,
-        "rmse": 68.284,
-        "bias": 10.7883,
+        "mae": 39.9218,
+        "rmse": 65.4056,
+        "bias": 7.0801,
         "n_observations": 670
       },
       "daily_total": {
-        "mae": 733.9474,
-        "rmse": 985.6551,
-        "bias": 258.1488,
+        "mae": 699.8873,
+        "rmse": 925.3765,
+        "bias": 169.4172,
         "n_observations": 28
       },
       "peak_hours_08_17_18": {
-        "mae": 84.1745,
-        "rmse": 120.571,
-        "bias": 36.7426,
+        "mae": 79.8781,
+        "rmse": 113.7325,
+        "bias": 28.7059,
         "n_observations": 84
       },
       "by_hour": {
         "0": {
-          "mae": 13.8595,
-          "rmse": 23.356,
-          "bias": 3.3543,
+          "mae": 12.365,
+          "rmse": 16.8588,
+          "bias": 1.3439,
           "n_observations": 28
         },
         "1": {
-          "mae": 9.4601,
-          "rmse": 11.9995,
-          "bias": -1.508,
+          "mae": 10.2369,
+          "rmse": 14.7105,
+          "bias": -2.0208,
           "n_observations": 28
         },
         "2": {
-          "mae": 8.0148,
-          "rmse": 11.4046,
-          "bias": 0.4556,
+          "mae": 7.9018,
+          "rmse": 11.3545,
+          "bias": 0.9827,
           "n_observations": 28
         },
         "3": {
-          "mae": 4.0092,
-          "rmse": 5.22,
-          "bias": -0.5843,
+          "mae": 3.9278,
+          "rmse": 5.2383,
+          "bias": -0.5758,
           "n_observations": 27
         },
         "4": {
-          "mae": 3.3459,
-          "rmse": 4.0531,
-          "bias": -1.086,
+          "mae": 2.7908,
+          "rmse": 3.3842,
+          "bias": -1.1342,
           "n_observations": 27
         },
         "5": {
-          "mae": 6.5376,
-          "rmse": 8.0422,
-          "bias": 0.253,
+          "mae": 6.2282,
+          "rmse": 7.5694,
+          "bias": 1.7598,
           "n_observations": 28
         },
         "6": {
-          "mae": 13.8877,
-          "rmse": 20.5811,
-          "bias": 7.3932,
+          "mae": 12.1667,
+          "rmse": 15.5312,
+          "bias": 2.1459,
           "n_observations": 28
         },
         "7": {
-          "mae": 42.8525,
-          "rmse": 61.3416,
-          "bias": 15.0534,
+          "mae": 37.7267,
+          "rmse": 55.0122,
+          "bias": 10.3265,
           "n_observations": 28
         },
         "8": {
-          "mae": 77.9859,
-          "rmse": 121.0654,
-          "bias": 38.1864,
+          "mae": 76.5615,
+          "rmse": 116.2011,
+          "bias": 32.5203,
           "n_observations": 28
         },
         "9": {
-          "mae": 40.9761,
-          "rmse": 52.9647,
-          "bias": 7.3304,
+          "mae": 43.3666,
+          "rmse": 53.3166,
+          "bias": 8.1178,
           "n_observations": 28
         },
         "10": {
-          "mae": 34.7356,
-          "rmse": 51.5405,
-          "bias": 8.6634,
+          "mae": 36.3477,
+          "rmse": 51.3599,
+          "bias": 2.9054,
           "n_observations": 28
         },
         "11": {
-          "mae": 48.1222,
-          "rmse": 67.2516,
-          "bias": 4.3634,
+          "mae": 47.4983,
+          "rmse": 63.868,
+          "bias": -0.9672,
           "n_observations": 28
         },
         "12": {
-          "mae": 62.0957,
-          "rmse": 85.8623,
-          "bias": 7.9003,
+          "mae": 64.354,
+          "rmse": 81.7053,
+          "bias": 0.0603,
           "n_observations": 28
         },
         "13": {
-          "mae": 65.3898,
-          "rmse": 87.1741,
-          "bias": 20.059,
+          "mae": 64.9518,
+          "rmse": 80.2042,
+          "bias": 9.6585,
           "n_observations": 28
         },
         "14": {
-          "mae": 71.3509,
-          "rmse": 93.5992,
-          "bias": 17.7604,
+          "mae": 69.2428,
+          "rmse": 91.4598,
+          "bias": 7.9792,
           "n_observations": 28
         },
         "15": {
-          "mae": 70.5019,
-          "rmse": 98.2526,
-          "bias": 9.4941,
+          "mae": 70.6132,
+          "rmse": 96.2995,
+          "bias": 8.1482,
           "n_observations": 28
         },
         "16": {
-          "mae": 70.758,
-          "rmse": 90.1432,
-          "bias": 4.3675,
+          "mae": 67.5077,
+          "rmse": 87.3084,
+          "bias": 1.7599,
           "n_observations": 28
         },
         "17": {
-          "mae": 85.5426,
-          "rmse": 121.8601,
-          "bias": 35.1254,
+          "mae": 83.2927,
+          "rmse": 118.088,
+          "bias": 29.9692,
           "n_observations": 28
         },
         "18": {
-          "mae": 88.9948,
-          "rmse": 118.7662,
-          "bias": 36.9159,
+          "mae": 79.7801,
+          "rmse": 106.5728,
+          "bias": 23.6283,
           "n_observations": 28
         },
         "19": {
-          "mae": 53.6745,
-          "rmse": 68.561,
-          "bias": 8.8578,
+          "mae": 49.0921,
+          "rmse": 69.434,
+          "bias": 4.7852,
           "n_observations": 28
         },
         "20": {
-          "mae": 33.5735,
-          "rmse": 48.2608,
-          "bias": 10.5547,
+          "mae": 31.7162,
+          "rmse": 49.7394,
+          "bias": 10.5905,
           "n_observations": 28
         },
         "21": {
-          "mae": 33.203,
-          "rmse": 49.8013,
-          "bias": 7.7847,
+          "mae": 32.9785,
+          "rmse": 50.2403,
+          "bias": 4.4992,
           "n_observations": 28
         },
         "22": {
-          "mae": 24.8977,
-          "rmse": 33.5889,
-          "bias": 10.5025,
+          "mae": 23.8259,
+          "rmse": 32.8199,
+          "bias": 5.8372,
           "n_observations": 28
         },
         "23": {
-          "mae": 20.1944,
-          "rmse": 26.6962,
-          "bias": 6.892,
+          "mae": 21.0373,
+          "rmse": 27.2194,
+          "bias": 7.0363,
           "n_observations": 28
         }
       },
@@ -453,56 +479,56 @@
         {
           "forecast_date": "2012-12-24",
           "actual_demand": 920.0,
-          "predicted_demand": 3133.6,
-          "abs_error": 2213.6
-        },
-        {
-          "forecast_date": "2012-12-26",
-          "actual_demand": 441.0,
-          "predicted_demand": 2605.8,
-          "abs_error": 2164.8
-        },
-        {
-          "forecast_date": "2012-12-29",
-          "actual_demand": 1341.0,
-          "predicted_demand": 3446.6,
-          "abs_error": 2105.6
+          "predicted_demand": 3402.0,
+          "abs_error": 2482.0
         },
         {
           "forecast_date": "2012-12-09",
           "actual_demand": 3228.0,
-          "predicted_demand": 5222.2,
-          "abs_error": 1994.2
+          "predicted_demand": 5295.3,
+          "abs_error": 2067.3
+        },
+        {
+          "forecast_date": "2012-12-29",
+          "actual_demand": 1341.0,
+          "predicted_demand": 2857.5,
+          "abs_error": 1516.5
+        },
+        {
+          "forecast_date": "2012-12-26",
+          "actual_demand": 441.0,
+          "predicted_demand": 1893.9,
+          "abs_error": 1452.9
         },
         {
           "forecast_date": "2012-12-04",
           "actual_demand": 6606.0,
-          "predicted_demand": 5210.0,
-          "abs_error": 1396.0
+          "predicted_demand": 5382.1,
+          "abs_error": 1223.9
         }
       ],
       "workingday": {
-        "mae": 40.1962,
-        "rmse": 67.2025,
-        "bias": 6.1275,
+        "mae": 39.7155,
+        "rmse": 65.3918,
+        "bias": 4.6999,
         "n_observations": 455
       },
       "non_workingday": {
-        "mae": 43.0435,
-        "rmse": 70.5181,
-        "bias": 20.6518,
+        "mae": 40.3582,
+        "rmse": 65.4347,
+        "bias": 12.1173,
         "n_observations": 215
       },
       "holiday": {
-        "mae": 35.3397,
-        "rmse": 52.7774,
-        "bias": 12.5559,
+        "mae": 22.8632,
+        "rmse": 37.6988,
+        "bias": 6.5406,
         "n_observations": 23
       },
       "non_holiday": {
-        "mae": 41.315,
-        "rmse": 68.7709,
-        "bias": 10.7255,
+        "mae": 40.5282,
+        "rmse": 66.1773,
+        "bias": 7.0993,
         "n_observations": 647
       }
     },

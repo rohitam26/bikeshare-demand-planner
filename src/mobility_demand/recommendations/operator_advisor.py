@@ -13,7 +13,7 @@ from mobility_demand.uncertainty.calibrator import DayReliabilityAssessment
 
 # Pre-test calibrated baseline: mean hourly [q10, q90] span across 24h in
 # artifacts/evaluation/pretest_residual_calibrator.joblib (calibration_rows=670, 78.51% coverage).
-CALIBRATED_MEAN_INTERVAL_WIDTH_BASELINE: float = 166.57
+CALIBRATED_MEAN_INTERVAL_WIDTH_BASELINE: float = 170.13
 
 BUFFER_HEURISTIC_DISCLAIMER: str = (
     "Planning heuristic for aggregate city-wide demand only (from pre-test residual quantiles). "

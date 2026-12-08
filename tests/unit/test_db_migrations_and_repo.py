@@ -97,7 +97,7 @@ def test_migrations_and_repository_roundtrip(tmp_path: Path) -> None:
     selected = repo.get_model_by_key("hist_gradient_boosting")
     assert selected is not None
     assert selected.is_selected is True
-    assert selected.holdout_mae == pytest.approx(41.1099)
+    assert selected.holdout_mae == pytest.approx(39.9218)
 
     raw_csv = DEFAULT_CONFIG.data_raw_dir / "hour.csv"
     if raw_csv.exists():

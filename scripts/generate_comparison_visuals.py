@@ -44,6 +44,7 @@ def _apply_style() -> None:
 def plot_holdout_forecasts_and_intervals(
     preds_df: pd.DataFrame,
     calibrator: object,
+    eval_summary: dict,
     out_path: str,
 ) -> None:
     """Plot normal commute week and Christmas week predictions with 80% empirical bands."""
@@ -59,6 +60,11 @@ def plot_holdout_forecasts_and_intervals(
     ml["lower_80"] = np.maximum(0.0, ml["predicted_demand"] + q10)
     ml["upper_80"] = np.maximum(ml["lower_80"], ml["predicted_demand"] + q90)
 
+    seg = eval_summary.get("segmented_evaluation", {})
+    hol_hgb = float(seg.get("hist_gradient_boosting", {}).get("holiday", {}).get("mae", 22.86))
+    hol_sn = float(seg.get("seasonal_naive_weekly", {}).get("holiday", {}).get("mae", 197.35))
+    hol_cut = (1.0 - hol_hgb / hol_sn) * 100.0 if hol_sn > 0 else 0.0
+
     fig, axes = plt.subplots(2, 1, figsize=(13, 7.8), sharey=True)
     windows = [
         (
@@ -71,7 +77,7 @@ def plot_holdout_forecasts_and_intervals(
             axes[1],
             "2012-12-22",
             "2012-12-28 23:00:00",
-            "Christmas Holiday Week (2012-12-22 to 2012-12-28) — HistGBR Cuts Holiday MAE by 82.1% vs. Baseline",
+            f"Christmas Holiday Week (2012-12-22 to 2012-12-28) — HistGBR Cuts Holiday MAE by {hol_cut:.1f}% vs. Baseline",
         ),
     ]
 
@@ -100,7 +106,7 @@ def plot_holdout_forecasts_and_intervals(
             ml_w["predicted_demand"],
             color="#0284C7",
             linewidth=1.7,
-            label="HistGradientBoosting (TUNE-C4)",
+            label="HistGradientBoosting (TUNE-R5)",
         )
         ax.plot(
             sn_w["target_timestamp"],
@@ -124,7 +130,7 @@ def plot_holdout_forecasts_and_intervals(
         label="Christmas Day (Holiday=1)",
     )
     axes[1].annotate(
-        "Christmas Day (Dec 25)\nHistGBR MAE: 35.34\nNaive MAE: 197.35",
+        f"Christmas Day (Dec 25)\nHistGBR MAE: {hol_hgb:.2f}\nNaive MAE: {hol_sn:.2f}",
         xy=(pd.Timestamp("2012-12-25 14:00:00"), 420),
         xytext=(pd.Timestamp("2012-12-26 07:00:00"), 540),
         arrowprops={"arrowstyle": "->", "color": "#475569", "lw": 1.1},
@@ -147,7 +153,7 @@ def plot_accuracy_and_runtime(
     """Plot overall/peak/holiday error comparison alongside 28-day CPU runtimes."""
     _apply_style()
     order = ["hist_gradient_boosting", "seasonal_naive_weekly", "classical_mstl_arima"]
-    labels = ["HistGBR\n(TUNE-C4)", "Seasonal Naive\n(t - 168h)", "MSTL + ARIMA\n(24, 168)"]
+    labels = ["HistGBR\n(TUNE-R5)", "Seasonal Naive\n(t - 168h)", "MSTL + ARIMA\n(24, 168)"]
     comp = comp_df.set_index("model_name").loc[order]
 
     seg = eval_summary["segmented_evaluation"]
@@ -422,7 +428,7 @@ def main() -> None:
     p7 = figs_dir / "07_residual_and_peak_diagnostics.png"
     p8 = figs_dir / "08_shap_and_perturbation_evidence.png"
 
-    plot_holdout_forecasts_and_intervals(preds_df, calibrator, str(p5))
+    plot_holdout_forecasts_and_intervals(preds_df, calibrator, eval_summary, str(p5))
     plot_accuracy_and_runtime(comp_df, eval_summary, str(p6))
     plot_residual_and_peak_diagnostics(preds_df, residual_json, str(p7))
     plot_shap_and_perturbation_evidence(df_raw, exp_val_json, str(p8))

@@ -113,15 +113,29 @@ def run_residual_and_overfitting_analysis(df: pd.DataFrame) -> dict[str, object]
     pre_test = split.pre_test_df
     val_split = split_final_test_days(pre_test, test_days=28)
 
-    tuned_cfg = FeatureConfig(lags=(24, 168, 336), include_rolling_stats=True)
+    summary_path = DEFAULT_CONFIG.experiments_results_dir / "tuning_summary.json"
+    t_sum = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.exists() else {}
+    f_raw = t_sum.get("selected_feature_config", {})
+    tuned_cfg = FeatureConfig(
+        lags=tuple(f_raw.get("lags", (24, 168, 336))),
+        include_rolling_stats=bool(f_raw.get("include_rolling_stats", True)),
+        include_cyclic_calendar=bool(f_raw.get("include_cyclic_calendar", True)),
+    )
+    m_raw = t_sum.get("selected_model_params", {})
     tuned_params = dict(
         feature_config=tuned_cfg,
-        history_days=365,
-        max_iter=150,
-        learning_rate=0.1,
-        max_leaf_nodes=31,
-        min_samples_leaf=20,
-        l2_regularization=0.5,
+        history_days=t_sum.get("selected_history_days", 365),
+        max_iter=int(m_raw.get("max_iter", 160)),
+        learning_rate=float(m_raw.get("learning_rate", 0.07)),
+        max_leaf_nodes=int(m_raw.get("max_leaf_nodes", 45)),
+        min_samples_leaf=int(m_raw.get("min_samples_leaf", 15)),
+        l2_regularization=float(m_raw.get("l2_regularization", 1.0)),
+        max_bins=int(m_raw.get("max_bins", 128)),
+        recency_half_life_days=(
+            float(m_raw["recency_half_life_days"])
+            if m_raw.get("recency_half_life_days") is not None
+            else None
+        ),
         random_seed=DEFAULT_CONFIG.random_seed,
     )
 

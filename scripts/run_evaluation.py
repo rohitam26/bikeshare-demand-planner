@@ -33,22 +33,45 @@ def main() -> None:
     split = split_final_test_days(df, test_days=DEFAULT_CONFIG.test_days)
     test_dates = split.test_dates
 
-    # 1. Fit pre-test ResidualCalibrator strictly on pre-test validation rolling predictions
+    # 1. Fit pre-test ResidualCalibrators strictly on pre-test validation rolling predictions
+    # for each selectable model family (so intervals and coverage react accurately per model).
     pre_val_split = split_final_test_days(split.pre_test_df, test_days=28)
     logger.info(
-        "Calibrating uncertainty residuals strictly on pre-test validation (%s to %s)...",
+        "Calibrating uncertainty residuals strictly on pre-test validation (%s to %s) for all 3 models...",
         pre_val_split.test_dates[0],
         pre_val_split.test_dates[-1],
     )
-    val_res = run_rolling_day_ahead_evaluation(
-        split.pre_test_df,
-        pre_val_split.test_dates,
-        lambda: build_tuned_histgbr_from_summary(random_seed=DEFAULT_CONFIG.random_seed),
-        experiment_id="pretest_calibration_28d",
-        refit_each_day=True,
-        refit_every_n_days=7,
-    )
-    calibrator = ResidualCalibrator.fit_from_validation_predictions(val_res.predictions_df)
+    pre_cal_factories = {
+        "seasonal_naive_weekly": (lambda: SeasonalNaiveBaseline(), 1),
+        "hist_gradient_boosting": (
+            lambda: build_tuned_histgbr_from_summary(random_seed=DEFAULT_CONFIG.random_seed),
+            7,
+        ),
+        "classical_mstl_arima": (
+            lambda: ClassicalMSTLArimaForecaster(history_days=56, arima_order=(2, 0, 1)),
+            1,
+        ),
+    }
+    calibrators_by_model: dict[str, ResidualCalibrator] = {}
+    for m_key, (m_factory, m_stride) in pre_cal_factories.items():
+        val_res = run_rolling_day_ahead_evaluation(
+            split.pre_test_df,
+            pre_val_split.test_dates,
+            m_factory,
+            experiment_id=f"pretest_calibration_{m_key}_28d",
+            refit_each_day=True,
+            refit_every_n_days=m_stride,
+        )
+        calibrators_by_model[m_key] = ResidualCalibrator.fit_from_validation_predictions(
+            val_res.predictions_df
+        )
+        logger.info(
+            "Pre-test calibrator %s -> in-cal 80%% cov=%.1f%%, global_mae=%.2f",
+            m_key,
+            calibrators_by_model[m_key].empirical_coverage_80 * 100.0,
+            calibrators_by_model[m_key].global_mae,
+        )
+    calibrator = calibrators_by_model["hist_gradient_boosting"]
 
     # 2. Evaluate all three approaches on the untouched final 28-day test window
     evaluators = [
@@ -133,8 +156,30 @@ def main() -> None:
     combined_preds.to_parquet(eval_artifacts_dir / "test_predictions_28d.parquet", index=False)
     joblib.dump(calibrator, eval_artifacts_dir / "pretest_residual_calibrator.joblib")
 
-    selected_test_preds = combined_preds[combined_preds["model_name"] == "hist_gradient_boosting"]
-    out_of_sample_cov = calibrator.evaluate_interval_coverage(selected_test_preds)
+    cal_dir = eval_artifacts_dir / "calibrators"
+    cal_dir.mkdir(parents=True, exist_ok=True)
+    per_model_calibration: dict[str, dict[str, Any]] = {}
+    for m_key, m_cal in calibrators_by_model.items():
+        joblib.dump(m_cal, cal_dir / f"{m_key}.joblib")
+        m_test_preds = combined_preds[combined_preds["model_name"] == m_key]
+        m_oos = m_cal.evaluate_interval_coverage(m_test_preds)
+        per_model_calibration[m_key] = {
+            "calibration_rows": m_cal.calibration_rows,
+            "pretest_coverage_80": m_cal.empirical_coverage_80,
+            "global_mae": round(m_cal.global_mae, 4),
+            "holdout_coverage_80": m_oos["empirical_coverage_80"],
+            "holdout_mean_interval_width": m_oos["mean_interval_width"],
+            "n_observed": m_oos["n_observed"],
+        }
+
+    out_of_sample_cov = {
+        "empirical_coverage_80": per_model_calibration["hist_gradient_boosting"][
+            "holdout_coverage_80"
+        ],
+        "mean_interval_width": per_model_calibration["hist_gradient_boosting"][
+            "holdout_mean_interval_width"
+        ],
+    }
 
     # 3. Explanation perturbation validation across representative test days (normal + holiday)
     sample_dates = [test_dates[0], test_dates[10], "2012-12-25", test_dates[-1]]
@@ -177,6 +222,7 @@ def main() -> None:
             "out_of_sample_test_coverage_80": out_of_sample_cov["empirical_coverage_80"],
             "out_of_sample_mean_interval_width": out_of_sample_cov["mean_interval_width"],
         },
+        "per_model_calibration": per_model_calibration,
         "model_comparison": comparison_rows,
         "segmented_evaluation": segmented_reports,
     }

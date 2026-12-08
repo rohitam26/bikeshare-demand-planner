@@ -60,6 +60,30 @@ def test_home_forecast_explorer_renders_and_switches_model() -> None:
     model_box.set_value(baseline_option).run()
     assert not at.exception
 
+    # Switch back to HistGradientBoosting & verify date & model reactivity on Day Coverage and Test Error metrics
+    hist_option = next(opt for opt in model_box.options if "HistGradientBoosting" in opt)
+    model_box.set_value(hist_option).run()
+    assert not at.exception
+    dec14_opt = next(opt for opt in date_box.options if "2012-12-14" in opt)
+    date_box.set_value(dec14_opt).run()
+    assert not at.exception
+    cov_dec14 = next(f"{m.value} | {m.delta}" for m in at.metric if "Holdout" in m.value)
+    mae_dec14 = next(m.value for m in at.metric if "/ hr" in m.value)
+
+    dec25_opt = next(opt for opt in date_box.options if "2012-12-25" in opt)
+    date_box.set_value(dec25_opt).run()
+    assert not at.exception
+    cov_dec25 = next(f"{m.value} | {m.delta}" for m in at.metric if "Holdout" in m.value)
+    assert cov_dec14 != cov_dec25
+
+    baseline_opt_cov = next(opt for opt in model_box.options if "Baseline" in opt)
+    model_box.set_value(baseline_opt_cov).run()
+    assert not at.exception
+    cov_base_dec25 = next(f"{m.value} | {m.delta}" for m in at.metric if "Holdout" in m.value)
+    mae_base_dec25 = next(m.value for m in at.metric if "/ hr" in m.value)
+    assert mae_base_dec25 != mae_dec14
+    assert cov_base_dec25 != cov_dec25
+
     # Switch to Future Date (2013-01-01) -> shows Future / Unavailable without fabricated actuals
     future_option = next(opt for opt in date_box.options if "2013-01-01" in opt)
     date_box.set_value(future_option).run()
